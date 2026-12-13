@@ -9,7 +9,7 @@ No server, no sign-up, no install. Everything runs in your browser and your data
 1. Click **Code** > **Download ZIP** and unzip it.
 2. Double-click `index.html`.
 
-Or use the hosted version (if enabled): `https://YOUR-NAME.github.io/trade-journal/`
+Or use the online version (GitHub Pages, if enabled in the repository settings): `https://taimas8marrrat.github.io/Trade-Journal/`
 
 ## Your data
 
