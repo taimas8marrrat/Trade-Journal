@@ -31,15 +31,20 @@
 
   /* Same shape the app already uses: db.doc(path).set(doc) / .delete(). The last path part is the record id. */
   const idOf = path => String(path).split('/').pop();
+  /* Other open tabs of the app are told about every write, so they never work on stale data. */
+  const chan = typeof BroadcastChannel === 'function' ? new BroadcastChannel('trade-journal') : null;
+  const ping = () => { try { if (chan) chan.postMessage('changed'); } catch (e) { /* ignore */ } };
   const local = {
     doc(path) {
       const id = idOf(path);
       return {
-        set: doc => tx('readwrite', s => { s.put(JSON.parse(JSON.stringify(doc)), id); }),
-        delete: () => tx('readwrite', s => { s.delete(id); })
+        set: doc => tx('readwrite', s => { s.put(JSON.parse(JSON.stringify(doc)), id); }).then(ping),
+        delete: () => tx('readwrite', s => { s.delete(id); }).then(ping)
       };
     },
-    loadAll() { return tx('readonly', s => s.getAll()); }
+    loadAll() { return tx('readonly', s => s.getAll()); },
+    clearAll() { return tx('readwrite', s => { s.clear(); }).then(ping); },
+    onChange(cb) { if (chan) chan.onmessage = () => cb(); }
   };
 
   /* Save a text or Blob as a file through the browser's normal download. */

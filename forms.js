@@ -668,11 +668,13 @@
   }
   A.import = () => {
     if (!TJ.loadedGuard()) return;
-    const m = TJ.modal(`<div class="mh"><h2>Import data</h2><button class="btn ghost sm" data-act="close-modal">Cancel</button></div><div class="hint">Use a JSON file from Export all, or a CSV file from Export trades. CSV rows need an account and an asset that already exist here, and rows already in the journal are skipped.</div><div class="field"><label for="im-f">File</label><input id="im-f" type="file" accept=".json,application/json"></div><div class="field"><label for="im-t">Or paste the JSON</label><textarea id="im-t"></textarea></div><div class="errbox hide" id="f-err" role="alert"></div><div class="mf"><button class="btn primary" id="im-go">Import</button></div>`);
-    m.el.querySelector('#im-f').addEventListener('change', e => { const f = e.target.files[0]; if (f) f.text().then(t => { m.el.querySelector('#im-t').value = t; }); });
+    const m = TJ.modal(`<div class="mh"><h2>Import data</h2><button class="btn ghost sm" data-act="close-modal">Cancel</button></div><div class="hint">Use a JSON file from Export all (restores everything), or a CSV file from Export trades (trades only). CSV rows need an account and an asset that already exist here, and rows already in the journal are skipped.</div><div class="field"><label for="im-f">File</label><input id="im-f" type="file" accept=".json,application/json"></div><div class="field"><label for="im-t">Or paste the JSON</label><textarea id="im-t"></textarea></div><div class="errbox hide" id="f-err" role="alert"></div><div class="mf"><button class="btn primary" id="im-go">Import</button></div>`);
+    let fileText = null;
+    m.el.querySelector('#im-f').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; if (f.size > 60e6) { showErr(m, ['This file is too large. The limit is 60 MB.']); e.target.value = ''; return; } f.text().then(t => { fileText = t; const ta = m.el.querySelector('#im-t'); ta.value = ''; ta.placeholder = 'Loaded file: ' + f.name + ' (' + (f.size / 1e6).toFixed(1) + ' MB). Press Import.'; }); });
+    m.el.querySelector('#im-t').addEventListener('input', () => { fileText = null; });
     m.el.querySelector('#im-go').addEventListener('click', async () => {
-      const raw = m.el.querySelector('#im-t').value.trim();
-      if (raw.length > 8e6) { showErr(m, ['This file is too large. The limit is 8 MB.']); return; }
+      const raw = (fileText != null ? fileText : m.el.querySelector('#im-t').value).trim();
+      if (raw.length > 60e6) { showErr(m, ['This file is too large. The limit is 60 MB.']); return; }
       let docs, csvNote = '', isCsv = false;
       if (/^[\[{]/.test(raw)) {
         let data;
@@ -687,7 +689,7 @@
       if (docs.length > 20000) { showErr(m, ['Too many records. The limit is 20000.']); return; }
       const good = docs.filter(validDoc), bad = docs.length - good.length;
       if (!good.length) { showErr(m, ['No valid records in this file.']); return; }
-      if (!(await TJ.confirm({ title: `Import ${good.length} records?`, text: (bad ? `${bad} invalid records will be skipped.` : isCsv ? 'The trades are added to the journal.' : 'Matching records will be replaced.') + csvNote, ok: 'Import' }))) return;
+      if (!(await TJ.confirm({ title: `Import ${good.length} records?`, text: (bad ? `${bad} invalid records will be skipped.` : isCsv ? 'The trades are added to the journal.' : 'Matching records will be replaced.' + (good.some(d => d.kind === 'settings') ? ' Your settings, setups and error tags will be replaced by the ones in the file.' : '')) + csvNote, ok: 'Import' }))) return;
       m.close();
       good.forEach(d => S.docs.set(d.id, d));
       TJ.derive(); TJ.render();

@@ -13,6 +13,18 @@
     S.docs = new Map(docs.filter(v => v && v.id).map(v => [v.id, v]));
     TJ.derive();
     S.loaded = true; S.cacheOnly = false;
+    let t = null;
+    S.db.onChange(() => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        try {
+          const fresh = await S.db.loadAll();
+          S.docs = new Map(fresh.filter(v => v && v.id).map(v => [v.id, v]));
+          TJ.derive(); TJ.render();
+        } catch (e) { /* keep what is on screen */ }
+      }, 150);
+    });
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   } catch (e) {
     S.db = null; S.loaded = true;
   }

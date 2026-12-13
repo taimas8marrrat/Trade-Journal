@@ -87,14 +87,22 @@
     S.docs.set(doc.id, doc); derive(); render();
     if (!S.db) { undo(); toast('Storage is unavailable, so this change is not saved.'); return false; }
     try { await S.db.doc(path(doc.id)).set(doc); return true; }
-    catch (e) { undo(); toast('Could not save, nothing was changed. Check your connection and try again.'); return false; }
+    catch (e) { undo(); toast('Could not save, nothing was changed. The browser storage may be full or blocked. Export a backup and try again.'); return false; }
   };
   TJ.del = async function (ids) {
     const removed = [];
     ids.forEach(id => { const d = S.docs.get(id); if (d) { removed.push(d); S.docs.delete(id); } });
     derive(); render();
     if (!S.db) { toast('Storage is unavailable, so this change is not saved.'); return removed; }
-    for (const id of ids) { try { await S.db.doc(path(id)).delete(); } catch (e) { toast('Could not delete everything. Check your connection.'); break; } }
+    for (let i = 0; i < ids.length; i++) {
+      try { await S.db.doc(path(ids[i])).delete(); }
+      catch (e) {
+        removed.filter(d => ids.indexOf(d.id) >= i).forEach(d => S.docs.set(d.id, d));
+        derive(); render();
+        toast('Could not delete everything. The browser storage may be blocked. Nothing else was changed.');
+        break;
+      }
+    }
     return removed;
   };
   TJ.restore = async function (docs) { for (const d of docs) await TJ.put(d); };
@@ -558,7 +566,7 @@
       let extra = '';
       if (a.type === 'prop' && !a.archived) extra = propPanel(a, false);
       else if (a.type === 'broker') extra = accPoints(a, done).length >= 2 ? `<div class="chart" id="eqa-${esc(a.id)}"></div>` : '<div class="hint" style="margin-top:10px">The balance curve starts with the first closed trade or balance correction.</div>';
-      h += `<section class="card"><div class="hd"><div><h2>${esc(a.name)} <span class="pill ${a.type === 'prop' ? 'acc' : ''}">${a.type === 'prop' ? 'Prop' : 'Broker'}</span>${a.archived ? ' <span class="pill">Archived</span>' : ''}</h2><div class="mut num">Start ${money(a.size, cur, false)}${adjLine} · balance ${money(bal, cur, false)} · ${done.length} closed · ${items.length - done.length} open · ${na} asset${na === 1 ? '' : 's'}</div>${propLine}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${a.type === 'broker' && !a.archived ? `<button class="btn sm" data-act="adj-open" data-id="${esc(a.id)}">Correct balance</button>` : ''}<button class="btn sm" data-act="assets" data-id="${esc(a.id)}">Assets and costs</button><button class="btn sm" data-act="edit-account" data-id="${esc(a.id)}">Edit</button><button class="btn sm" data-act="archive-account" data-id="${esc(a.id)}">${a.archived ? 'Restore' : 'Archive'}</button></div></div>${extra}</section>`;
+      h += `<section class="card"><div class="hd"><div><h2>${esc(a.name)} <span class="pill ${a.type === 'prop' ? 'acc' : ''}">${a.type === 'prop' ? 'Prop' : 'Broker'}</span>${a.archived ? ' <span class="pill">Archived</span>' : ''}</h2><div class="mut num">Start ${money(a.size, cur, false)}${adjLine} · balance ${money(bal, cur, false)} · ${done.length} closed · ${items.length - done.length} open · ${na} asset${na === 1 ? '' : 's'}</div>${propLine}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${a.type === 'broker' && !a.archived ? `<button class="btn sm" data-act="adj-open" data-id="${esc(a.id)}">Correct balance</button>` : ''}<button class="btn sm" data-act="assets" data-id="${esc(a.id)}">Assets and costs</button><button class="btn sm" data-act="edit-account" data-id="${esc(a.id)}">Edit</button><button class="btn sm" data-act="archive-account" data-id="${esc(a.id)}">${a.archived ? 'Restore' : 'Archive'}</button><button class="btn sm danger" data-act="delete-account" data-id="${esc(a.id)}">Delete</button></div></div>${extra}</section>`;
     });
     return h;
   }
@@ -625,7 +633,7 @@
           ${field('p-w1', 'Prop warning, yellow, % of limit', num('p-w1', 'warn1', s.warn1, { step: 1 }))}${field('p-w2', 'Prop warning, red, % of limit', num('p-w2', 'warn2', s.warn2, { step: 1 }))}</div></div></details>`;
     } else if (tab === 'sessions') body = sessionsCard(s);
     else if (tab === 'tags') body = listEditor('error', s.errors, 'Error tags') + '<div class="hint" style="margin-top:8px">Setups, with notes, links and photos, live on the Setups screen.</div><div style="margin-top:8px"><button class="btn" data-act="nav" data-r="setups">Open Setups</button></div>';
-    else body = `<div class="pset"><div class="prow col"><div><b>Backup and move data</b><div class="hint">Your data is private to you and shared between your phone and computer. Keep a backup file.</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="export-json">Export all (JSON)</button><button class="btn" data-act="export-csv">Export trades (CSV)</button><button class="btn" data-act="import">Import JSON or CSV</button></div></div></div>`;
+    else body = `<div class="pset"><div class="prow col"><div><b>Backup and move data</b><div class="hint">Your data stays in this browser on this device and is not sent anywhere. Your phone and computer do not sync: export here and import there. Keep a backup file. JSON is the full backup, CSV keeps trades only.</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="export-json">Export all (JSON)</button><button class="btn" data-act="export-csv">Export trades (CSV)</button><button class="btn" data-act="import">Import JSON or CSV</button></div></div><div class="prow col"><div><b>Delete all data</b><div class="hint">Removes every account, trade, setup and setting from this browser. This cannot be undone, so export a backup first.</div></div><div><button class="btn danger" data-act="wipe-all">Delete all data</button></div></div></div>`;
     return `<section class="prefs"><div class="ptabs" role="tablist" aria-label="Settings sections">${PTABS.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" data-act="ptab" data-k="${k}">${l}</button>`).join('')}</div><div class="pbody${anim ? ' pin' : ''}">${body}</div></section>`;
   }
   const VIEWS = { dash: dashView, journal: journalView, accounts: accountsView, prefs: prefsView };
@@ -684,6 +692,23 @@
       <p class="hint" style="margin:0">There is no hidden score. The reasons are listed under the status.</p>`);
   };
   A['close-modal'] = () => TJ.closeTop();
+  A['delete-account'] = async el => {
+    const a = S.accMap.get(el.dataset.id);
+    if (!a || !TJ.loadedGuard()) return;
+    const ids = [...S.docs.values()].filter(d => d.id === a.id || d.accountId === a.id).map(d => d.id);
+    const nt = [...S.docs.values()].filter(d => d.kind === 'trade' && d.accountId === a.id).length;
+    if (!(await TJ.confirm({ title: `Delete ${a.name}?`, text: `The account, its ${nt} trade${nt === 1 ? '' : 's'}, assets and balance corrections will be deleted for good. Archive keeps them instead. Export a backup first if you may need them.`, ok: 'Delete', danger: true }))) return;
+    if (S.filters.acc === a.id) S.filters.acc = 'all';
+    await TJ.del(ids);
+    toast('Account deleted');
+  };
+  A['wipe-all'] = async () => {
+    if (!TJ.loadedGuard()) return;
+    if (!(await TJ.confirm({ title: 'Delete all data?', text: 'Every account, trade, setup, resource, backtest and setting in this browser will be deleted. Export a backup first.', ok: 'Continue', danger: true }))) return;
+    if (!(await TJ.confirm({ title: 'Are you sure?', text: 'This cannot be undone.', ok: 'Delete everything', danger: true }))) return;
+    try { await S.db.clearAll(); location.reload(); }
+    catch (e) { toast('Could not delete the data. The browser storage may be blocked.'); }
+  };
   A['purge-bad'] = async () => {
     const ids = (S.badIds || []).slice();
     if (!ids.length || !TJ.loadedGuard()) return;
