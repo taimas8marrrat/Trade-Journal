@@ -4,16 +4,24 @@ Private forex day-trading journal and dashboard. Log trades on prop and broker a
 
 No server, no sign-up, no install. Everything runs in your browser and your data never leaves your computer.
 
-## Run it
+## Install it as an app (recommended)
+
+Open **https://taimas8marrrat.github.io/Trade-Journal/** and install:
+
+- **Windows / macOS (Chrome or Edge):** click the install icon at the right end of the address bar (or menu > **Install Trade Journal**). It gets its own icon and window, and works offline.
+- **Android (Chrome):** menu > **Install app** / **Add to Home screen**.
+- **iPhone / iPad (Safari):** Share button > **Add to Home Screen**.
+
+Updates arrive automatically when you are online.
+
+## Or run it from a folder
 
 1. Click **Code** > **Download ZIP** and unzip it.
 2. Double-click `index.html`.
 
-Or use the online version (GitHub Pages, if enabled in the repository settings): `https://taimas8marrrat.github.io/Trade-Journal/`
-
 ## Your data
 
-- Data is stored in this browser (IndexedDB), separately for each browser and each address.
+- Data is stored on your device (IndexedDB), separately for each browser and each address. The installed app and the same page in a regular browser tab share one storage in the same browser. Phone and computer do not sync: move data with Export / Import.
 - Clearing browser data deletes your trades. Make backups: **Settings > Export all data** (JSON). Restore with **Import**.
 - To move to another computer or browser: export, then import there.
 - Use a normal window, not private/incognito mode.
@@ -26,14 +34,24 @@ Or use the online version (GitHub Pages, if enabled in the repository settings):
 
 Без сервера, без регистрации, без установки. Все работает в браузере, данные остаются у вас.
 
-## Запуск
+## Установка как приложения (рекомендуется)
+
+Откройте **https://taimas8marrrat.github.io/Trade-Journal/** и установите:
+
+- **Windows / macOS (Chrome или Edge):** значок установки справа в адресной строке (или меню > **Установить Trade Journal**). Появится свой значок и окно, работает без интернета.
+- **Android (Chrome):** меню > **Установить приложение** / **Добавить на главный экран**.
+- **iPhone / iPad (Safari):** кнопка «Поделиться» > **На экран «Домой»**.
+
+Обновления приходят сами при наличии интернета.
+
+## Или запуск из папки
 
 1. Нажмите **Code** > **Download ZIP**, распакуйте архив.
 2. Дважды кликните по `index.html`.
 
 ## Данные
 
-- Хранятся в браузере (IndexedDB), отдельно для каждого браузера и адреса.
+- Хранятся на вашем устройстве (IndexedDB), отдельно для каждого браузера и адреса. Телефон и компьютер не синхронизируются: переносите данные через Export / Import.
 - Очистка данных браузера удалит сделки. Делайте бэкап: **Settings > Export all data**, восстановление через **Import**.
 - Для переноса на другой компьютер: экспорт, затем импорт.
 - Не используйте режим инкогнито.
