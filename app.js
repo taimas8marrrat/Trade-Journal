@@ -383,7 +383,7 @@
     if (st.list.length) {
       const pts = C.curve(st.list, k === 'R' ? 'R' : 'net'), dd = C.ddInfo(pts, Date.now()), last = pts[pts.length - 1];
       const f = v => (k === 'R' ? rf(v) : money(v, cur));
-      eqHead = `<div class="mut">Total <b class="num ${sgn(last.v)}">${f(last.v)}</b> · now ${k === 'R' ? (dd.cur >= 0.05 ? '−' : '') + dd.cur.toFixed(1) + 'R' : money(-dd.cur, cur)} from peak · worst ${k === 'R' ? '−' + dd.maxDD.toFixed(1) + 'R' : money(-dd.maxDD, cur)}</div>`;
+      eqHead = `<div class="mut">Total <b class="num ${sgn(last.v)}">${f(last.v)}</b> · now ${k === 'R' ? (dd.cur >= 0.05 ? '−' : '') + dd.cur.toFixed(1) + 'R' : money(-dd.cur, cur)} from peak · worst ${k === 'R' ? (dd.maxDD >= 0.05 ? '−' : '') + dd.maxDD.toFixed(1) + 'R' : money(-dd.maxDD, cur)}</div>`;
     }
     h += `<section class="card"><div class="hd"><h2>Equity curve</h2><div class="seg" role="group" aria-label="Curve unit"><button data-act="curve" data-k="R" aria-pressed="${k === 'R'}">R</button><button data-act="curve" data-k="$" aria-pressed="${k !== 'R'}">${esc(SYM[cur] || cur)}</button></div></div>${eqHead}${st.list.length ? '<div class="chart" id="eq"></div><div class="legend"><span><i style="background:var(--acc)"></i>Equity</span><span><i style="background:var(--mut)"></i>Previous peak</span><span><i style="background:var(--bad);opacity:.5"></i>Drawdown</span></div>' : '<div class="empty"><b>No closed trades in this view</b>The curve appears after your first closed trade.</div>'}</section>`;
     // prop

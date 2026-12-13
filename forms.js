@@ -259,13 +259,13 @@
     f('tf-save').addEventListener('click', async () => {
       const r = read(), pd = pipData(r), errs = [];
       if (!pd.asset) errs.push('Pick an asset that belongs to this account. Use "+ asset" to add a new one.');
-      if (r.entry == null || r.entry <= 0) errs.push('Enter a valid entry price. Use a dot or comma for decimals, for example 1.0850.');
+      if (r.entry == null || r.entry <= 0) errs.push('Enter a valid entry price. Use a dot for decimals, for example 1.0850. A value like 1,085 is ambiguous and is not accepted.');
       else if (r.entry >= 1e9) errs.push('The entry price is too large (limit 1,000,000,000).');
-      if (r.sl == null || r.sl <= 0) errs.push('Enter a valid stop loss.');
+      if (r.sl == null || r.sl <= 0) errs.push('Enter a valid stop loss. Use a dot for decimals, for example 1.0750.');
       else if (r.sl >= 1e9) errs.push('The stop loss is too large (limit 1,000,000,000).');
       if (r.lot == null || r.lot <= 0) errs.push('The lot could not be worked out. Check the entry, stop loss and risk %.');
       else if (r.lot > 1e4) errs.push('The lot is too large (limit 10,000).');
-      if (r.tpText !== '' && r.tp == null) errs.push('Take profit is not a number. Leave it empty if you have none.');
+      if (r.tpText !== '' && r.tp == null) errs.push('Take profit is not a number. Use a dot for decimals, for example 1.0950, or leave it empty.');
       else if (r.tp != null && r.tp >= 1e9) errs.push('The take profit is too large (limit 1,000,000,000).');
       { const rk = n(f('tf-risk').value); if (rk != null && rk > 100) errs.push('Risk cannot be more than 100% of the account.'); }
       if (r.entry > 0 && r.sl > 0) {
@@ -668,7 +668,7 @@
   }
   A.import = () => {
     if (!TJ.loadedGuard()) return;
-    const m = TJ.modal(`<div class="mh"><h2>Import data</h2><button class="btn ghost sm" data-act="close-modal">Cancel</button></div><div class="hint">Use a JSON file from Export all (restores everything), or a CSV file from Export trades (trades only). CSV rows need an account and an asset that already exist here, and rows already in the journal are skipped.</div><div class="field"><label for="im-f">File</label><input id="im-f" type="file" accept=".json,application/json"></div><div class="field"><label for="im-t">Or paste the JSON</label><textarea id="im-t"></textarea></div><div class="errbox hide" id="f-err" role="alert"></div><div class="mf"><button class="btn primary" id="im-go">Import</button></div>`);
+    const m = TJ.modal(`<div class="mh"><h2>Import data</h2><button class="btn ghost sm" data-act="close-modal">Cancel</button></div><div class="hint">Use a JSON file from Export all (restores everything), or a CSV file from Export trades (trades only). CSV rows need an account and an asset that already exist here, and rows already in the journal are skipped.</div><div class="field"><label for="im-f">File</label><input id="im-f" type="file" accept=".json,.csv,application/json,text/csv"></div><div class="field"><label for="im-t">Or paste the JSON</label><textarea id="im-t"></textarea></div><div class="errbox hide" id="f-err" role="alert"></div><div class="mf"><button class="btn primary" id="im-go">Import</button></div>`);
     let fileText = null;
     m.el.querySelector('#im-f').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; if (f.size > 60e6) { showErr(m, ['This file is too large. The limit is 60 MB.']); e.target.value = ''; return; } f.text().then(t => { fileText = t; const ta = m.el.querySelector('#im-t'); ta.value = ''; ta.placeholder = 'Loaded file: ' + f.name + ' (' + (f.size / 1e6).toFixed(1) + ' MB). Press Import.'; }); });
     m.el.querySelector('#im-t').addEventListener('input', () => { fileText = null; });

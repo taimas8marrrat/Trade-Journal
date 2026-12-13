@@ -44,7 +44,7 @@
   const ribbon = () => '<div class="btribbon"><b>Backtest</b> Simulated trades, separate from live.</div>';
   const big = (lb, v, sb, cls) => `<div class="stat"><span class="lb">${lb}</span><span class="v num ${cls || ''}">${v}</span><span class="sub">${esc(sb)}</span></div>`;
   const head = (s, kicker) => `<section class="verdict ${VCLS[s.verdict]}"><div class="kicker">${esc(kicker)}</div><h1>${VWORD[s.verdict]}</h1><div class="mut">${s.n} trade${s.n === 1 ? '' : 's'}${s.n < s.min ? `, ${s.min} needed for a verdict` : ''}</div></section>`;
-  const trio = s => '<section class="trio">' + big('Expectancy', s.n ? rr(s.exp) : '—', 'R per trade', sgn(s.exp)) + big('Profit factor', pfFmt(s.pf), 'win / loss', s.pf == null ? '' : s.pf >= 1.3 ? 'pos' : s.pf < 1 ? 'neg' : '') + big('Max drawdown', s.n ? '−' + s.maxDD.toFixed(1) + 'R' : '—', s.n ? ddText(s) : 'peak to trough', s.n && s.maxDD >= 10 ? 'warn' : '') + '</section>';
+  const trio = s => '<section class="trio">' + big('Expectancy', s.n ? rr(s.exp) : '—', 'R per trade', sgn(s.exp)) + big('Profit factor', pfFmt(s.pf), 'win / loss', s.pf == null ? '' : s.pf >= 1.3 ? 'pos' : s.pf < 1 ? 'neg' : '') + big('Max drawdown', s.n ? (s.maxDD >= 0.05 ? '−' : '') + s.maxDD.toFixed(1) + 'R' : '—', s.n ? ddText(s) : 'peak to trough', s.n && s.maxDD >= 10 ? 'warn' : '') + '</section>';
   const back = (to, label, btns) => `<div class="bthead"><button class="btn ghost sm" data-act="bt-go" data-to="${to}">&larr; ${label}</button><div class="btbtns">${btns || ''}</div></div>`;
   const chartCard = (s, id) => (s.n >= 2 ? `<section class="card chartcard"><div class="chart" id="${id}"></div></section>` : '');
 
@@ -137,7 +137,7 @@
     if (items.length < 2) return h + '<div class="mut">Two sessions, or one with live trades.</div></section>';
     h += compareChart(items) + `<div class="legend">${items.map((x, k) => `<span><i class="sw" style="background:${PAL[k]}"></i>${esc(x.name)}</span>`).join('')}<span class="mut"><i class="sw bad"></i>deepest drawdown</span></div>`;
     h += '<div class="tblw"><table class="bt-tbl"><thead><tr><th class="nosort">Session</th><th class="nosort">Trades</th><th class="nosort">Total</th><th class="nosort">Expectancy</th><th class="nosort">PF</th><th class="nosort">Max drawdown</th><th class="nosort">Where</th></tr></thead><tbody>';
-    items.forEach((r, k) => { const x = r.st; h += `<tr${r.id ? ` data-act="bt-sess-open" data-id="${esc(r.id)}" tabindex="0"` : ''}><td><i class="sw" style="background:${PAL[k]}"></i> <b>${esc(r.name)}</b></td><td class="num">${x.n}</td><td class="num ${sgn(x.total)}">${x.n ? rr(x.total) : '—'}</td><td class="num ${sgn(x.exp)}">${x.n ? rr(x.exp) : '—'}</td><td class="num">${pfFmt(x.pf)}</td><td class="num">${x.n ? '−' + x.maxDD.toFixed(1) + 'R' : '—'}</td><td class="mut">${x.n ? esc(ddText(x)) : '—'}</td></tr>`; });
+    items.forEach((r, k) => { const x = r.st; h += `<tr${r.id ? ` data-act="bt-sess-open" data-id="${esc(r.id)}" tabindex="0"` : ''}><td><i class="sw" style="background:${PAL[k]}"></i> <b>${esc(r.name)}</b></td><td class="num">${x.n}</td><td class="num ${sgn(x.total)}">${x.n ? rr(x.total) : '—'}</td><td class="num ${sgn(x.exp)}">${x.n ? rr(x.exp) : '—'}</td><td class="num">${pfFmt(x.pf)}</td><td class="num">${x.n ? (x.maxDD >= 0.05 ? '−' : '') + x.maxDD.toFixed(1) + 'R' : '—'}</td><td class="mut">${x.n ? esc(ddText(x)) : '—'}</td></tr>`; });
     return h + '</tbody></table></div></section>';
   }
   A['bt-live-toggle'] = () => { S.btLive = !S.btLive; TJ.render(); };
@@ -245,7 +245,7 @@
   }
   function accountsView() {
     const list = (S.baccs || []).slice().sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0));
-    const card = a => { const k = accStats(a); return `<button class="sc acc${a.archived ? ' arch' : ''}" data-act="bt-acc-open" data-id="${esc(a.id)}"><span class="nm">${esc(a.name)}${a.archived ? ' <span class="pill">Archived</span>' : ''}</span><span class="v num">${money(k.bal, a.currency || 'USD', false)}</span><span class="mut num ${sgn(k.ret)}">${k.ret >= 0 ? '+' : '−'}${Math.abs(k.ret).toFixed(1)}% · DD −${k.ddPct.toFixed(1)}%</span><span class="mut">${k.n} trades · ${k.n ? rr(k.st.exp) + ' avg' : '—'}</span></button>`; };
+    const card = a => { const k = accStats(a); return `<button class="sc acc${a.archived ? ' arch' : ''}" data-act="bt-acc-open" data-id="${esc(a.id)}"><span class="nm">${esc(a.name)}${a.archived ? ' <span class="pill">Archived</span>' : ''}</span><span class="v num">${money(k.bal, a.currency || 'USD', false)}</span><span class="mut num ${sgn(k.ret)}">${k.ret >= 0 ? '+' : '−'}${Math.abs(k.ret).toFixed(1)}% · DD ${k.ddPct >= 0.05 ? '−' : ''}${k.ddPct.toFixed(1)}%</span><span class="mut">${k.n} trades · ${k.n ? rr(k.st.exp) + ' avg' : '—'}</span></button>`; };
     let h = ribbon() + back('main', 'Backtest', '<button class="btn primary sm" data-act="bt-acc-new">New account</button>');
     h += `<section class="card"><div class="hd"><h2>Accounts <span class="mut">${list.length}</span></h2></div>`;
     h += list.length ? `<div class="sgrid">${list.map(card).join('')}</div>` : '<div class="empty"><b>No accounts</b></div>';
