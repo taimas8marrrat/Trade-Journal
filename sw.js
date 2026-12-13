@@ -1,7 +1,7 @@
 /* Trade Journal service worker: lets the app install and work offline.
    Network first (so updates arrive on their own), cached copy when offline. */
 const CACHE = 'trade-journal-v1';
-const FILES = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'analytics.js', 'forms.js', 'share.js', 'setups.js', 'resources.js', 'backtest.js', 'storage.js', 'boot.js', 'pwa.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const FILES = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'analytics.js', 'forms.js', 'share.js', 'setups.js', 'resources.js', 'backtest.js', 'storage.js', 'boot.js', 'pwa.js', 'theme.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

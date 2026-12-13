@@ -242,7 +242,8 @@
     const b = navBtns();
     const bt = S.route === 'bt';
     $('#nav').innerHTML = `<div class="brand">Trade Journal<small>${bt ? 'Backtest' : 'Forex'}</small></div>${modeSw('desk')}${b.join('')}<div class="grow"></div>`;
-    $('#tabbar').innerHTML = bt ? b[0] + '<button class="fab" data-act="new-trade" aria-label="Add trade">+</button>' + modeSw('tabsw') : b[0] + b[1] + '<button class="fab" data-act="new-trade" aria-label="Add trade">+</button>' + b[2] + b[3];
+    const fab = '<button class="fab" data-act="new-trade" aria-label="Add trade">+</button>';
+    $('#tabbar').innerHTML = bt ? b[0] + fab + modeSw('tabsw') + b[1] : b[0] + b[1] + fab + b[2] + `<button class="navb" data-act="more-menu" aria-haspopup="dialog">${ICON.prefs}<span>More</span></button>`;
   }
   const PERIODS = [['all', 'All time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['quarter', 'This quarter'], ['year', 'This year'], ['custom', 'Custom']];
   function renderBar() {
@@ -264,11 +265,12 @@
         <button class="btn ghost" data-act="reset-filters">Reset</button></div>`;
     }
     $('#bar').innerHTML = h;
-    $('#bar').classList.toggle('hide', S.route === 'prefs' || S.route === 'accounts');
+    $('#bar').classList.toggle('hide', S.route === 'prefs' || S.route === 'accounts' || S.route === 'setups' || S.route === 'resources');
   }
   function applyTheme() {
     const t = S.settings.theme, light = t === 'light' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
     document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
+    try { localStorage.setItem('tj-theme', t); } catch (e) { /* storage blocked */ }
   }
   function renderBanner() {
     let h = '';
@@ -279,10 +281,6 @@
       const cs = [...new Set(S.accounts.filter(a => !a.archived).map(a => a.currency || 'USD'))];
       if (cs.length > 1) {
         h += `<div class="banner">Your accounts use different currencies (${cs.map(esc).join(', ')}). In All accounts the amounts are added without conversion, so totals may not match. Pick one account for exact figures.</div>`;
-        if (!S._curWarned && !$('#modals').children.length) {
-          S._curWarned = true;
-          TJ.modal(`<div class="mh"><h2>Different currencies</h2></div><p>Your accounts use different currencies (${cs.map(esc).join(', ')}). All accounts adds the amounts as they are, with no conversion, so money totals may be inaccurate. R values and percentages stay comparable.</p><div class="mf"><button class="btn primary" data-act="close-modal">Understood</button></div>`);
-        }
       }
     }
     if (S.loaded && S.badDocs) h += `<div class="banner bad">${S.badDocs} damaged record${S.badDocs === 1 ? ' is' : 's are'} hidden because ${S.badDocs === 1 ? 'it has' : 'they have'} invalid values. Your other data is fine. <button class="btn sm" data-act="purge-bad">Remove ${S.badDocs === 1 ? 'it' : 'them'}</button></div>`;
@@ -512,7 +510,7 @@
     if (mob) {
       h += '<div class="list">' + rows.map(x => {
         const t = x.t, a = S.accMap.get(t.accountId) || {}, cur = a.currency || 'USD', closed = t.status === 'closed';
-        return `<div class="tcard" data-act="open-trade" data-id="${esc(t.id)}"><div class="l0">${esc(fday(closed ? t.exitTime : t.entryTime))}${t.setupId ? ' · ' + esc(TJ.setupName(t.setupId)) : ''}${closed ? '' : ' <span class="pill acc">Open</span>'}${t.slMoves && t.slMoves.length ? ' <span class="pill bad">SL moved</span>' : ''}</div><div class="l1"><span><b>${esc(t.symbol)}</b> <span class="dir ${t.dir === 'long' ? 'long' : 'short'}">${t.dir === 'long' ? 'Long' : 'Short'}</span> <span class="mut">${esc(a.name || '')}</span></span><span class="num ${sgn(x.c.net)}"><b>${closed ? money(x.c.net, cur) : '—'}</b> ${closed ? rf(x.c.R) : ''}</span></div></div>`;
+        return `<div class="tcard" role="button" tabindex="0" data-act="open-trade" data-id="${esc(t.id)}"><div class="l0">${esc(fday(closed ? t.exitTime : t.entryTime))}${t.setupId ? ' · ' + esc(TJ.setupName(t.setupId)) : ''}${closed ? '' : ' <span class="pill acc">Open</span>'}${t.slMoves && t.slMoves.length ? ' <span class="pill bad">SL moved</span>' : ''}</div><div class="l1"><span><b>${esc(t.symbol)}</b> <span class="dir ${t.dir === 'long' ? 'long' : 'short'}">${t.dir === 'long' ? 'Long' : 'Short'}</span> <span class="mut">${esc(a.name || '')}</span></span><span class="num ${sgn(x.c.net)}"><b>${closed ? money(x.c.net, cur) : '—'}</b> ${closed ? rf(x.c.R) : ''}</span></div></div>`;
       }).join('') + '</div></section>';
       return h;
     }
@@ -626,7 +624,7 @@
       body = `<div class="pset"><div class="prow col"><div><b>Daily rules</b><div class="hint">Your own stop for the day. When a rule is hit, the dashboard and the new-trade form show a warning. 0 turns a rule off.</div></div>
           <div class="two">${field('p-mt', 'Most trades per day', num('p-mt', 'maxTradesDay', s.maxTradesDay, { step: 1 }))}${field('p-ml', 'Loss stop per day, R', num('p-ml', 'maxLossDayR', s.maxLossDayR))}</div></div>
         <div class="prow col"><div><b>How strict is the verdict</b><div class="hint">${cur === 'custom' ? 'You changed the numbers by hand.' : esc(PRESET_TXT[cur])}</div></div>${seg([['relaxed', 'Relaxed'], ['balanced', 'Balanced'], ['strict', 'Strict']].concat(cur === 'custom' ? [['custom', 'Custom']] : []), cur, 'preset')}</div></div>
-        <details class="more"${S.moreOpen ? ' open' : ''}><summary>Fine tune the numbers</summary><div style="margin-top:10px">
+        <details class="more"${S.fineOpen ? ' open' : ''}><summary>Fine tune the numbers</summary><div style="margin-top:10px">
           <div class="tblw"><table><thead><tr><th class="nosort">Indicator</th><th class="nosort">Normal</th><th class="nosort">Attention</th><th class="nosort">Unit</th></tr></thead><tbody>${trow('exp', 'Expectancy, last 20', 'R, at least')}${trow('ddR', 'Drawdown', 'R, at most')}${trow('lossStreak', 'Losing streak', 'trades, at most')}${trow('noErr', 'Trades without error', '%, at least')}${trow('winWeeks', 'Winning weeks', '%, at least')}</tbody></table></div>
           <div class="hint" style="margin:8px 0 14px">Beyond the Attention value an indicator is a Problem. Two problems make the verdict Unstable, one problem or any Attention makes it Attention.</div>
           <div class="form">${field('p-min', 'Trades before a statistic counts', num('p-min', 'minSample', s.minSample, { step: 1 }), 'Below this, numbers are dimmed.')}${field('p-bm', 'Trades per group', num('p-bm', 'bucketMin', s.bucketMin, { step: 1 }), 'Smaller groups never feed advice.')}${field('p-ww', 'Weeks in winning weeks', num('p-ww', 'winWeeksN', s.winWeeksN, { step: 1 }))}${field('p-el', 'Main leak from, R lost', num('p-el', 'errLossR', s.errLossR))}
@@ -648,6 +646,8 @@
     if (S._seen !== S.route) { S._seen = S.route; const vv = $('#view'); vv.classList.remove('enter'); void vv.offsetWidth; vv.classList.add('enter'); }
     try { $('#view').innerHTML = (Object.prototype.hasOwnProperty.call(VIEWS, S.route) ? VIEWS[S.route] : dashView)(); }
     catch (e) { $('#view').innerHTML = '<div class="banner bad">This screen failed to draw. Reload the page. If it repeats, export your data in Settings.</div>'; if (window.console) console.error(e); }
+    { const v = $('#view'); if (!v.querySelector('h1')) { const r = ROUTES.find(x => x[0] === S.route); const h1 = document.createElement('h1'); h1.className = 'sr-only'; h1.textContent = S.route === 'bt' ? 'Backtest' : r ? r[1] : 'Trade Journal'; v.insertBefore(h1, v.firstChild); }
+      v.querySelectorAll('.prow').forEach(row => { const b = row.querySelector('b'); row.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([aria-label]),select:not([aria-label])').forEach(i => { if (b && !(i.labels && i.labels.length)) i.setAttribute('aria-label', b.textContent); }); }); }
     if (S.route === 'dash') drawEquity();
     if (S.route === 'accounts') drawAccCurves();
     if (TJ.afterRender) TJ.afterRender();
@@ -676,6 +676,11 @@
   A.theme = el => { TJ.saveSettings(s => { s.theme = el.dataset.v; }); };
   A.preset = el => { if (el.dataset.v === 'custom') return; TJ.saveSettings(s => { s.th = C.thPreset(el.dataset.v); }); };
   A.nav = el => { location.hash = el.dataset.r; };
+  A['more-menu'] = () => {
+    const items = [['accounts', 'Accounts'], ['setups', 'Setups'], ['resources', 'Resources'], ['prefs', 'Settings']];
+    TJ.modal(`<div class="mh"><h2>More</h2><button class="btn ghost sm" data-act="close-modal">Close</button></div><div class="list">${items.map(([r, l]) => `<button class="navb moreb" data-act="more-go" data-r="${r}">${ICON[r]}<span>${l}</span></button>`).join('')}</div>`);
+  };
+  A['more-go'] = el => { TJ.closeTop(); location.hash = el.dataset.r; };
   A['toggle-more'] = () => { S.moreOpen = !S.moreOpen; render(); };
   A['reset-filters'] = () => { Object.assign(S.filters, { asset: '', setup: '', session: '', dir: '' }); render(); };
   A.tile = el => { S.openTile = S.openTile === el.dataset.id ? null : el.dataset.id; render(); };
@@ -733,7 +738,7 @@
     const fn = A[a.dataset.act];
     if (fn) fn(a, e);
   });
-  document.addEventListener('toggle', e => { if (e.target && e.target.matches && e.target.matches('details.more') && e.target.closest('#view')) S.moreOpen = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target && e.target.matches && e.target.matches('details.more') && e.target.closest('#view')) S.fineOpen = e.target.open; }, true);
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.matches('input[type=checkbox][data-act]')) { const fn = A[el.dataset.act]; if (fn) fn(el, e); return; }
@@ -799,6 +804,7 @@
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') TJ.closeTop();
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('div.tcard[data-act=open-trade]')) { e.preventDefault(); TJ.tradeDetail(e.target.dataset.id); }
     if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-act=open-trade]')) { e.preventDefault(); TJ.tradeDetail(e.target.dataset.id); }
     if (e.key === 'Enter' && e.target.id && /^new-(setup|error)$/.test(e.target.id)) A[e.target.id.slice(4) + '-add']();
   });
