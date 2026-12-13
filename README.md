@@ -12,7 +12,7 @@ Open **https://taimas8marrrat.github.io/Trade-Journal/** and install:
 - **Android (Chrome):** menu > **Install app** / **Add to Home screen**.
 - **iPhone / iPad (Safari):** Share button > **Add to Home Screen**.
 
-Updates arrive automatically when you are online.
+When you are online the app checks for updates by itself and offers a Reload button when a new version is ready.
 
 ## Or run it from a folder
 
@@ -22,8 +22,9 @@ Updates arrive automatically when you are online.
 ## Your data
 
 - Data is stored on your device (IndexedDB), separately for each browser and each address. The installed app and the same page in a regular browser tab share one storage in the same browser. Phone and computer do not sync: move data with Export / Import.
-- Clearing browser data deletes your trades. Make backups: **Settings > Export all data** (JSON). Restore with **Import**.
+- Clearing browser data deletes your trades. Make backups: **Settings > Data > Export all (JSON)**. Restore with **Import JSON or CSV**. JSON is the full backup; CSV keeps trades only.
 - To move to another computer or browser: export, then import there.
+- **Settings > Data > Delete all data** wipes everything from this browser.
 - Use a normal window, not private/incognito mode.
 
 ---
@@ -42,7 +43,7 @@ Updates arrive automatically when you are online.
 - **Android (Chrome):** меню > **Установить приложение** / **Добавить на главный экран**.
 - **iPhone / iPad (Safari):** кнопка «Поделиться» > **На экран «Домой»**.
 
-Обновления приходят сами при наличии интернета.
+При наличии интернета приложение само проверяет обновления и предлагает кнопку Reload, когда новая версия готова.
 
 ## Или запуск из папки
 
@@ -52,6 +53,6 @@ Updates arrive automatically when you are online.
 ## Данные
 
 - Хранятся на вашем устройстве (IndexedDB), отдельно для каждого браузера и адреса. Телефон и компьютер не синхронизируются: переносите данные через Export / Import.
-- Очистка данных браузера удалит сделки. Делайте бэкап: **Settings > Export all data**, восстановление через **Import**.
+- Очистка данных браузера удалит сделки. Делайте бэкап: **Settings > Data > Export all (JSON)**, восстановление через **Import JSON or CSV**. JSON сохраняет всё, CSV только сделки.
 - Для переноса на другой компьютер: экспорт, затем импорт.
 - Не используйте режим инкогнито.

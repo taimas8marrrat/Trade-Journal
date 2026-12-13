@@ -61,7 +61,8 @@
     TJ.modal(`<div class="mh"><h2>Example</h2><button class="btn ghost sm" data-act="close-modal">Close</button></div><img class="bigimg" src="${esc(d.data)}" alt="Setup example">`, { wide: true });
   }
   const thumbs = (id, editable) => imgsOf(id).map((d, i) => `<span class="th"><button data-sp="view" data-i="${i}" aria-label="Open example ${i + 1}"><img src="${esc(d.data)}" alt="Example ${i + 1}"></button>${editable ? `<button class="x" data-sp="delimg" data-i="${i}" aria-label="Delete photo ${i + 1}">×</button>` : ''}</span>`).join('');
-  const linksHtml = (s, editable) => (s.links || []).map((l, i) => `<div class="lk"><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label || l.url)}</a>${editable ? `<button class="btn ghost sm" data-sp="dellink" data-i="${i}" aria-label="Remove link">Remove</button>` : ''}</div>`).join('');
+  const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
+  const linksHtml = (s, editable) => (s.links || []).map((l, i) => `<div class="lk"><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label || l.url)}</a> <span class="mut">${esc(hostOf(l.url))}</span>${editable ? `<button class="btn ghost sm" data-sp="dellink" data-i="${i}" aria-label="Remove link">Remove</button>` : ''}</div>`).join('');
 
   /* ----- one setup, editable ----- */
   TJ.setupPage = function (id) {

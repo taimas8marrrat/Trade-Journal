@@ -1,4 +1,6 @@
-/* Sets the saved theme before the page paints, so there is no dark or light flash on start. */
+/* Sets the saved theme before the page paints, so there is no dark or light flash on start.
+   Also hides the page when it is shown inside another site's frame (clickjacking protection). */
+if (window.top !== window.self) document.documentElement.style.display = 'none';
 (function () {
   try {
     var t = localStorage.getItem('tj-theme') || 'light';
