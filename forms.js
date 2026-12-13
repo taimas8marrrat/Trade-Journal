@@ -90,8 +90,10 @@
         const errsOut = [];
         const c = getCtx(), exit = n(g('cf-exit').value), exitTime = keepTime(g('cf-time').value, init && init.exitTime);
         if (exit == null || exit <= 0) errsOut.push('Enter the exit price.');
+        else if (exit >= 1e9) errsOut.push('The exit price is too large (limit 1,000,000,000).');
         if (exitTime == null) errsOut.push('Enter the exit time.');
         else if (c.entryTime != null && exitTime < c.entryTime) errsOut.push('Exit time must be after the entry time.');
+        else if (exitTime > Date.now() + 864e5) errsOut.push('The exit time is in the future. Check the date and your time zone in Settings.');
         if (!g('cf-err').value) errsOut.push('Choose an error tag, or "No error".');
         const comm = g('cf-comm').value.trim() === '' ? 0 : n(g('cf-comm').value);
         const swap = g('cf-swap').value.trim() === '' ? 0 : n(g('cf-swap').value);
@@ -257,10 +259,15 @@
     f('tf-save').addEventListener('click', async () => {
       const r = read(), pd = pipData(r), errs = [];
       if (!pd.asset) errs.push('Pick an asset that belongs to this account. Use "+ asset" to add a new one.');
-      if (r.entry == null || r.entry <= 0) errs.push('Enter a valid entry price.');
+      if (r.entry == null || r.entry <= 0) errs.push('Enter a valid entry price. Use a dot or comma for decimals, for example 1.0850.');
+      else if (r.entry >= 1e9) errs.push('The entry price is too large (limit 1,000,000,000).');
       if (r.sl == null || r.sl <= 0) errs.push('Enter a valid stop loss.');
+      else if (r.sl >= 1e9) errs.push('The stop loss is too large (limit 1,000,000,000).');
       if (r.lot == null || r.lot <= 0) errs.push('The lot could not be worked out. Check the entry, stop loss and risk %.');
+      else if (r.lot > 1e4) errs.push('The lot is too large (limit 10,000).');
       if (r.tpText !== '' && r.tp == null) errs.push('Take profit is not a number. Leave it empty if you have none.');
+      else if (r.tp != null && r.tp >= 1e9) errs.push('The take profit is too large (limit 1,000,000,000).');
+      { const rk = n(f('tf-risk').value); if (rk != null && rk > 100) errs.push('Risk cannot be more than 100% of the account.'); }
       if (r.entry > 0 && r.sl > 0) {
         if (r.dir === 'long' && !(r.sl < r.entry)) errs.push('For a long trade the stop loss must be below the entry.');
         if (r.dir === 'short' && !(r.sl > r.entry)) errs.push('For a short trade the stop loss must be above the entry.');
@@ -268,6 +275,7 @@
         if (r.tp != null && r.dir === 'short' && !(r.tp < r.entry)) errs.push('For a short trade the take profit must be below the entry.');
       }
       if (r.entryTime == null) errs.push('Enter the entry time.');
+      else if (r.entryTime > Date.now() + 864e5) errs.push('The entry time is in the future. Check the date and your time zone in Settings.');
       Object.values(r.links).forEach(u => { if (u && !/^https:\/\//i.test(u)) errs.push('Chart links must start with https://'); });
       let cd = null;
       if (closeApi) { const cr = closeApi.read(); cd = cr.data; cr.errors.forEach(e => errs.push(e)); }
@@ -443,7 +451,8 @@
       const name = g('ac-name').value.trim(), size = n(g('ac-size').value);
       if (!name) errs.push('Enter an account name.');
       else if (S.accounts.some(x => x.name.toLowerCase() === name.toLowerCase() && (!editing || x.id !== editing.id))) errs.push('An account with this name already exists.');
-      if (size == null || size <= 0) errs.push('Enter the account size, above zero.');
+      if (size == null || size <= 0) errs.push('Enter the account size, above zero. Type digits only, for example 100000.');
+      else if (size >= 1e12) errs.push('The account size is too large (limit 1,000,000,000,000).');
       let day = null, tot = null, pay = null;
       if (prop) {
         day = toPct(n(g('ac-day').value)); tot = toPct(n(g('ac-tot').value)); pay = toPct(n(g('ac-pay').value));
@@ -609,6 +618,7 @@
   A['export-csv'] = () => exportModal('Export trades', tradesCsv(), 'trades-' + C.dayKeyLocal(Date.now(), off()) + '.csv');
   function validDoc(d) {
     if (!C.validateDoc(d)) return false;
+    if (d.kind === 'trade' && d.sl === d.entry) return false;
     const ex = S.docs.get(d.id);
     return !ex || ex.kind === d.kind;
   }
@@ -641,6 +651,8 @@
       const entryTime = C.fromInput(g('opened'), off()), entry = n(g('entry')), sl = n(g('sl')), lot = n(g('lot'));
       const dir = g('direction').toLowerCase();
       if (entryTime == null || entry == null || sl == null || lot == null || (dir !== 'long' && dir !== 'short')) { skipped.push('row ' + (i + 2) + ' is incomplete'); return; }
+      if (!(entry > 0 && entry < 1e9 && sl > 0 && sl < 1e9 && lot > 0 && lot <= 1e4)) { skipped.push('row ' + (i + 2) + ' has a price or lot out of range'); return; }
+      if (dir === 'long' ? !(sl < entry) : !(sl > entry)) { skipped.push('row ' + (i + 2) + ' has a stop loss on the wrong side of the entry'); return; }
       const key = [acc.id, asset.id, mn(entryTime), entry].join('|');
       if (seen.has(key)) { skipped.push('already in the journal'); return; }
       seen.add(key);

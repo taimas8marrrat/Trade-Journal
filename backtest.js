@@ -62,7 +62,7 @@
     let h = `<button class="morebtn" data-act="bt-more" aria-expanded="${!!S.btMore}"><span>Details</span><i></i></button><div class="fold${S.btMore ? ' open' : ''}"><div class="fi">`;
     if (s.n) {
       const tile = (lb, v, sb) => `<div class="tile static"><span class="lb">${lb}</span><span class="v num">${v}</span><span class="sub">${esc(sb || '')}</span></div>`;
-      h += `<div class="tiles bt-tiles">${tile('Trades', s.n, `${s.wins} wins, ${s.losses} losses, ${s.be} breakeven`)}${tile('Win rate', s.wr == null ? '—' : s.wr.toFixed(0) + '%', 'breakeven not counted')}${tile('Average win / loss', `${s.avgWin == null ? '—' : rf(s.avgWin)} / ${s.avgLoss == null ? '—' : '−' + s.avgLoss.toFixed(2) + 'R'}`, s.payoff == null ? '' : `payoff ${s.payoff.toFixed(2)}`)}${tile('Total', rr(s.total), '')}${tile('Longest losing streak', s.maxLoss, `longest winning ${s.maxWin}`)}${tile('Likely range of the average', s.sd == null ? '—' : `${rf(s.lo)} to ${rf(s.exp + (s.exp - s.lo))}`, '95% range')}</div>`;
+      h += `<div class="tiles bt-tiles">${tile('Trades', s.n, `${s.wins} win${s.wins === 1 ? '' : 's'}, ${s.losses} loss${s.losses === 1 ? '' : 'es'}, ${s.be} breakeven`)}${tile('Win rate', s.wr == null ? '—' : s.wr.toFixed(0) + '%', 'breakeven not counted')}${tile('Average win / loss', `${s.avgWin == null ? '—' : rf(s.avgWin)} / ${s.avgLoss == null ? '—' : '−' + s.avgLoss.toFixed(2) + 'R'}`, s.payoff == null ? '' : `payoff ${s.payoff.toFixed(2)}`)}${tile('Total', rr(s.total), '')}${tile('Longest losing streak', s.maxLoss, `longest winning ${s.maxWin}`)}${tile('Likely range of the average', s.sd == null ? '—' : `${rf(s.lo)} to ${rf(s.exp + (s.exp - s.lo))}`, '95% range')}</div>`;
       h += table('By pair', groupRows(tr, x => x.pair || null));
       h += table('By direction', groupRows(tr, x => (x.dir === 'long' ? 'Long' : 'Short'), ['Long', 'Short']));
       h += table('By weekday', groupRows(tr, x => (x.time == null ? null : DOW[(new Date(Date.UTC(...(p => [p.y, p.m - 1, p.d])(C.localParts(x.time, off())))).getUTCDay() + 6) % 7]), DOW));
@@ -171,7 +171,7 @@
     if (cond.length) h += `<div class="condrow">${cond.map(([k, v]) => `<span><i>${esc(k)}</i> ${esc(v)}</span>`).join('')}</div>`;
     const bars = [];
     if (ss.targetR != null) { const p = Math.max(0, s.total) / ss.targetR * 100; bars.push(`<div class="cb"><div class="cbh"><span>Target</span><b class="num">${rr(s.total)} of +${ss.targetR}R</b></div><div class="prog"><i style="width:${Math.min(100, p).toFixed(0)}%"></i></div></div>`); }
-    if (ss.maxDDR != null) { const p = s.maxDD / ss.maxDDR * 100; bars.push(`<div class="cb"><div class="cbh"><span>Drawdown limit</span><b class="num ${p >= 100 ? 'neg' : ''}">−${s.maxDD.toFixed(1)}R of −${ss.maxDDR}R</b></div><div class="prog ${p >= 100 ? 'bad' : p >= 70 ? 'warn' : ''}"><i style="width:${Math.min(100, p).toFixed(0)}%"></i></div>${p >= 100 ? '<div class="neg">Limit exceeded.</div>' : ''}</div>`); }
+    if (ss.maxDDR != null) { const p = s.maxDD / ss.maxDDR * 100; bars.push(`<div class="cb"><div class="cbh"><span>Drawdown limit</span><b class="num ${p >= 100 ? 'neg' : ''}">${s.maxDD >= 0.05 ? "−" : ""}${s.maxDD.toFixed(1)}R of −${ss.maxDDR}R</b></div><div class="prog ${p >= 100 ? 'bad' : p >= 70 ? 'warn' : ''}"><i style="width:${Math.min(100, p).toFixed(0)}%"></i></div>${p >= 100 ? '<div class="neg">Limit exceeded.</div>' : ''}</div>`); }
     if (sEnd(ss)) { const d = daysLeft(sEnd(ss)), st0 = ss.from ? daysLeft(ss.from) : null; bars.push(`<div class="cb"><div class="cbh"><span>End</span><b class="num ${d != null && d < 0 ? 'neg' : ''}">${d == null ? '' : d < 0 ? 'ended ' + (-d) + ' d ago' : d === 0 ? 'today' : d + ' days left'}${st0 != null && st0 > 0 ? ', starts in ' + st0 + ' d' : ''}</b></div></div>`); }
     if (bars.length) h += `<section class="card cbs">${bars.join('')}</section>`;
     h += trio(s) + chartCard(s, 'btchart');
@@ -368,6 +368,7 @@
       const d = g('bt-date').value, time = d ? dayToMs(d) : null;
       if (d && time == null) { err('This date is not valid.'); return null; }
       const en = num(g('bt-en').value), sl = num(g('bt-sl').value), ex = num(g('bt-ex').value);
+      if ([en, sl, ex].some(v => v != null && !(v > 0 && v < 1e9))) { err('Prices must be above zero and below 1,000,000,000.'); return null; }
       const o = { dir, r: Math.round(r * 1e4) / 1e4, symbol: g('bt-sym').value.trim().slice(0, 40), note: g('bt-note').value.trim().slice(0, 200), sessionId: g('bt-sess') ? g('bt-sess').value : a.sid || '', accountId: g('bt-acc') ? g('bt-acc').value : a.aid || '' };
       if (time != null) o.time = time;
       if (en != null && sl != null && ex != null && C.btR(dir, en, sl, ex) != null) { o.entry = en; o.sl = sl; o.exit = ex; }

@@ -100,13 +100,15 @@
       } else if (e.target.id === 'sp-file') {
         const files = [...e.target.files], room = MAX_IMGS - imgsOf(id).length;
         if (!files.length) return;
-        if (files.length > room) err(`Only ${room} more photo${room === 1 ? '' : 's'} fit. The rest were skipped.`); else err('');
+        const msgs = [];
+        if (files.length > room) msgs.push(`Only ${room} more photo${room === 1 ? '' : 's'} fit. The rest were skipped.`);
         for (const f of files.slice(0, Math.max(0, room))) {
-          if (!/^image\//.test(f.type) || f.size > 20e6) { err('One file was skipped: it is not a photo, or it is over 20 MB.'); continue; }
+          if (!/^image\//.test(f.type) || f.size > 20e6) { msgs.push('One file was skipped: it is not a photo, or it is over 20 MB.'); continue; }
           try { const data = await toJpeg(f); await TJ.put({ kind: 'setupimg', id: TJ.uid8('si_'), setupId: id, data, createdAt: Date.now() }); }
-          catch (x) { err('One photo could not be read. Try a JPG or PNG.'); }
+          catch (x) { msgs.push('One photo could not be read. Try a JPG or PNG.'); }
         }
         draw();
+        if (msgs.length) err([...new Set(msgs)].join(' '));
       }
     });
     root.addEventListener('click', async e => {

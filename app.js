@@ -21,11 +21,11 @@
   const group = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const money = (v, cur, signed) => {
     if (v == null || !isFinite(v)) return '—';
-    v = Math.round(v * 100) / 100;
+    v = Math.sign(v) * Math.round(Math.abs(v) * 100) / 100;
     const a = group(Math.abs(v).toFixed(2));
     return (v < 0 ? '−' : signed !== false && v > 0 ? '+' : '') + (SYM[cur] || String(cur || 'USD').replace(/[^A-Za-z]/g, '').slice(0, 5) + ' ') + a;
   };
-  const rf = v => { if (v == null || !isFinite(v)) return '—'; v = Math.round(v * 100) / 100; return (v < 0 ? '−' : v > 0 ? '+' : '') + Math.abs(v).toFixed(2) + 'R'; };
+  const rf = v => { if (v == null || !isFinite(v)) return '—'; v = Math.sign(v) * Math.round(Math.abs(v) * 100) / 100; return (v < 0 ? '−' : v > 0 ? '+' : '') + Math.abs(v).toFixed(2) + 'R'; };
   const px = v => (v == null || !isFinite(v) ? '—' : String(+Number(v).toFixed(6)));
   const pc = (v, d) => (v == null || !isFinite(v) ? '—' : v.toFixed(d == null ? 0 : d) + '%');
   const sgn = v => (v > 0 ? 'good' : v < 0 ? 'bad' : '');
@@ -50,10 +50,10 @@
     const accounts = [], assets = [], trades = [], adjusts = [], resources = [], btests = [], btrades = [], baccs = [], bsess = [];
     let settings = null;
     const imgs = new Map();
-    let bad = 0;
+    let bad = 0; const badIds = [];
     for (const d of S.docs.values()) {
       if (!d || !d.kind) continue;
-      if (!C.validateDoc(d)) { bad++; continue; }
+      if (!C.validateDoc(d)) { bad++; badIds.push(d.id); continue; }
       if (d.kind === 'account') accounts.push(d);
       else if (d.kind === 'asset') assets.push(d);
       else if (d.kind === 'trade') trades.push(d);
@@ -74,7 +74,7 @@
     S.settings = C.mergeSettings(settings);
     imgs.forEach(l => l.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
     S.setupImgs = imgs;
-    S.badDocs = bad;
+    S.badDocs = bad; S.badIds = badIds;
     S.accMap = new Map(accounts.map(a => [a.id, a]));
     if (S.filters.acc !== 'all' && !S.accMap.has(S.filters.acc)) S.filters.acc = 'all';
     S.assetMap = new Map(assets.map(a => [a.id, a]));
@@ -277,7 +277,7 @@
         }
       }
     }
-    if (S.loaded && S.badDocs) h += `<div class="banner bad">${S.badDocs} damaged record${S.badDocs === 1 ? ' is' : 's are'} hidden because ${S.badDocs === 1 ? 'it has' : 'they have'} invalid values. Your other data is fine.</div>`;
+    if (S.loaded && S.badDocs) h += `<div class="banner bad">${S.badDocs} damaged record${S.badDocs === 1 ? ' is' : 's are'} hidden because ${S.badDocs === 1 ? 'it has' : 'they have'} invalid values. Your other data is fine. <button class="btn sm" data-act="purge-bad">Remove ${S.badDocs === 1 ? 'it' : 'them'}</button></div>`;
     $('#banner').innerHTML = h;
   }
 
@@ -355,7 +355,7 @@
     const big = (lb, v, sub, cls) => `<div class="stat"><span class="lb">${lb}</span><span class="v num ${cls || ''}">${v}</span><span class="sub">${esc(sub)}</span></div>`;
     const stats = {
       today: () => big('Today', todays.length ? rf(todayR) : '—', todays.length ? `${todays.length} closed trade${todays.length === 1 ? '' : 's'}` : 'No closed trades', sgn(todayR)),
-      limit: () => lim ? big('Prop limit left', Math.max(0, Math.round(lim.v)) + '%', lim.sub, lim.lvl) : big('Drawdown', dd0 ? (dd0.cur >= 0.05 ? '−' : '') + dd0.cur.toFixed(1) + 'R' : '—', 'from the equity peak', dd0 && dd0.cur >= 3 ? 'warn' : ''),
+      limit: () => lim ? big('Prop limit left', Math.max(0, Math.min(100, Math.floor(lim.v + 1e-9))) + '%', lim.sub, lim.lvl) : big('Drawdown', dd0 ? (dd0.cur >= 0.05 ? '−' : '') + dd0.cur.toFixed(1) + 'R' : '—', 'from the equity peak', dd0 && dd0.cur >= 3 ? 'warn' : ''),
       streak: () => big('Streak', stk.cur ? String(stk.cur) : '—', stk.cur ? (stk.curType > 0 ? 'wins in a row' : 'losses in a row') : 'No streak', stk.cur && stk.curType < 0 && stk.cur >= 2 ? 'bad' : ''),
       drawdown: () => big('Drawdown', dd0 ? (dd0.cur >= 0.05 ? '−' : '') + dd0.cur.toFixed(1) + 'R' : '—', 'from the equity peak', dd0 && dd0.cur >= 3 ? 'warn' : ''),
       wr20: () => { const last = st.list.slice(-20), w = last.filter(x => x.c.net > 0).length, l = last.filter(x => x.c.net < 0).length; return big('Win rate', w + l ? Math.round(w / (w + l) * 100) + '%' : '—', last.length ? `last ${last.length} trades, breakeven not counted` : 'No closed trades', ''); },
@@ -499,7 +499,7 @@
     const sel = S.jr.sel;
     const ids = new Set(rows.map(r => r.t.id));
     [...sel].forEach(id => { if (!ids.has(id)) sel.delete(id); });
-    let h = `<section class="card"><div class="hd"><h2>Trade journal</h2><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="mut num">${rows.length} trades</span><input id="jq" type="search" placeholder="Search asset, setup, error" value="${esc(S.jr.q)}" aria-label="Search trades" data-act-input="jq">${sel.size ? `<button class="btn danger" data-act="bulk-del">Delete ${sel.size}</button>` : ''}</div></div>`;
+    let h = `<section class="card"><div class="hd"><h2>Trade journal</h2><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="mut num">${rows.length} trade${rows.length === 1 ? '' : 's'}</span><input id="jq" type="search" placeholder="Search asset, setup, error" value="${esc(S.jr.q)}" aria-label="Search trades" data-act-input="jq">${sel.size ? `<button class="btn danger" data-act="bulk-del">Delete ${sel.size}</button>` : ''}</div></div>`;
     if (!rows.length) return h + '<div class="empty"><b>No trades match</b>Change the filters or add a trade with + Trade.</div></section>';
     if (mob) {
       h += '<div class="list">' + rows.map(x => {
@@ -579,7 +579,7 @@
       const cur = C.offsetMin(now, x.tz), nx = C.nextDst(x.tz, now);
       const mine = `${ut(x.start, cur)} to ${ut(x.end, cur)}`;
       const after = nx ? ` After ${date(nx.ms, x.tz)} it moves to ${ut(x.start, nx.to)} to ${ut(x.end, nx.to)}.` : ' This market has no daylight saving time.';
-      return `<div class="item" style="flex-direction:column;align-items:stretch;gap:4px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input data-pref-sess="${i}:name" value="${esc(x.name)}" style="width:130px" aria-label="Session name"><span class="mut">${esc(TZNAME[x.tz] || x.tz)} time, from</span>${numIn('', x.start, 0.5, 70).replace('data-pref=""', `data-pref-sess="${i}:start"`).replace('aria-label=""', 'aria-label="Session start hour"')}<span class="mut">to</span>${numIn('', x.end, 0.5, 70).replace('data-pref=""', `data-pref-sess="${i}:end"`).replace('aria-label=""', 'aria-label="Session end hour"')}</div><div class="hint">Now ${label(cur)}: ${mine} in your time.${after}</div></div>`;
+      return `<div class="item" style="flex-direction:column;align-items:stretch;gap:4px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input data-pref-sess="${i}:name" maxlength="40" value="${esc(x.name)}" style="width:130px" aria-label="Session name"><span class="mut">${esc(TZNAME[x.tz] || x.tz)} time, from</span>${numIn('', x.start, 0.5, 70).replace('data-pref=""', `data-pref-sess="${i}:start"`).replace('aria-label=""', 'aria-label="Session start hour"')}<span class="mut">to</span>${numIn('', x.end, 0.5, 70).replace('data-pref=""', `data-pref-sess="${i}:end"`).replace('aria-label=""', 'aria-label="Session end hour"')}</div><div class="hint">Now ${label(cur)}: ${mine} in your time.${after}</div></div>`;
     }).join('');
     return `<section class="card"><div class="hd"><h2>Sessions and daylight saving time</h2></div>
       <div class="list">${rows}</div>
@@ -618,7 +618,7 @@
       body = `<div class="pset"><div class="prow col"><div><b>Daily rules</b><div class="hint">Your own stop for the day. When a rule is hit, the dashboard and the new-trade form show a warning. 0 turns a rule off.</div></div>
           <div class="two">${field('p-mt', 'Most trades per day', num('p-mt', 'maxTradesDay', s.maxTradesDay, { step: 1 }))}${field('p-ml', 'Loss stop per day, R', num('p-ml', 'maxLossDayR', s.maxLossDayR))}</div></div>
         <div class="prow col"><div><b>How strict is the verdict</b><div class="hint">${cur === 'custom' ? 'You changed the numbers by hand.' : esc(PRESET_TXT[cur])}</div></div>${seg([['relaxed', 'Relaxed'], ['balanced', 'Balanced'], ['strict', 'Strict']].concat(cur === 'custom' ? [['custom', 'Custom']] : []), cur, 'preset')}</div></div>
-        <details class="more"><summary>Fine tune the numbers</summary><div style="margin-top:10px">
+        <details class="more"${S.moreOpen ? ' open' : ''}><summary>Fine tune the numbers</summary><div style="margin-top:10px">
           <div class="tblw"><table><thead><tr><th class="nosort">Indicator</th><th class="nosort">Normal</th><th class="nosort">Attention</th><th class="nosort">Unit</th></tr></thead><tbody>${trow('exp', 'Expectancy, last 20', 'R, at least')}${trow('ddR', 'Drawdown', 'R, at most')}${trow('lossStreak', 'Losing streak', 'trades, at most')}${trow('noErr', 'Trades without error', '%, at least')}${trow('winWeeks', 'Winning weeks', '%, at least')}</tbody></table></div>
           <div class="hint" style="margin:8px 0 14px">Beyond the Attention value an indicator is a Problem. Two problems make the verdict Unstable, one problem or any Attention makes it Attention.</div>
           <div class="form">${field('p-min', 'Trades before a statistic counts', num('p-min', 'minSample', s.minSample, { step: 1 }), 'Below this, numbers are dimmed.')}${field('p-bm', 'Trades per group', num('p-bm', 'bucketMin', s.bucketMin, { step: 1 }), 'Smaller groups never feed advice.')}${field('p-ww', 'Weeks in winning weeks', num('p-ww', 'winWeeksN', s.winWeeksN, { step: 1 }))}${field('p-el', 'Main leak from, R lost', num('p-el', 'errLossR', s.errLossR))}
@@ -684,6 +684,13 @@
       <p class="hint" style="margin:0">There is no hidden score. The reasons are listed under the status.</p>`);
   };
   A['close-modal'] = () => TJ.closeTop();
+  A['purge-bad'] = async () => {
+    const ids = (S.badIds || []).slice();
+    if (!ids.length || !TJ.loadedGuard()) return;
+    if (!(await TJ.confirm({ title: 'Remove damaged records?', text: `${ids.length} record${ids.length === 1 ? '' : 's'} with invalid values will be deleted for good. Export your data first if you want to keep a copy.`, ok: 'Remove' }))) return;
+    await TJ.del(ids);
+    toast('Damaged records removed');
+  };
   function loadedGuard() {
     if (!S.db) { toast('Storage is unavailable, so entries cannot be saved.'); return false; }
     if (!S.loaded) { toast('Still loading your data. Try again in a moment.'); return false; }
@@ -701,11 +708,13 @@
     const fn = A[a.dataset.act];
     if (fn) fn(a, e);
   });
+  document.addEventListener('toggle', e => { if (e.target && e.target.matches && e.target.matches('details.more') && e.target.closest('#view')) S.moreOpen = e.target.open; }, true);
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.matches('input[type=checkbox][data-act]')) { const fn = A[el.dataset.act]; if (fn) fn(el, e); return; }
     if (el.dataset.f) {
       S.filters[el.dataset.f] = el.value;
+      if ((el.dataset.f === 'from' || el.dataset.f === 'to') && S.filters.from && S.filters.to && S.filters.from > S.filters.to) toast('The start date is after the end date, so no trades match.');
       if (el.dataset.f === 'period' && el.value === 'custom' && !S.filters.from) { const off = S.settings.tzOffset; S.filters.to = C.dayKeyLocal(Date.now(), off); S.filters.from = C.dayKeyLocal(Date.now() - 30 * 86400000, off); }
       render(); return;
     }
@@ -719,14 +728,14 @@
         const ok = thm[2] === 'ok' ? v : th.ok, wn = thm[2] === 'warn' ? v : th.warn;
         if (hi ? ok < wn : ok > wn) { toast(hi ? 'Normal must be above Attention for this indicator.' : 'Normal must be below Attention for this indicator.'); render(); return; }
       }
-      if (v == null || ((el.dataset.pref === 'minSample' || el.dataset.pref === 'bucketMin') && v < 3) || (el.dataset.pref === 'minSample' && v < 5) || (el.dataset.pref === 'winWeeksN' && v < 4)) { toast('Enter a valid number.'); render(); return; }
+      if (v == null || ((el.dataset.pref === 'minSample' || el.dataset.pref === 'bucketMin') && v < 3) || (el.dataset.pref === 'minSample' && v < 5) || (el.dataset.pref === 'winWeeksN' && v < 4)) { toast(pk === 'minSample' ? 'Enter a whole number, 5 or more.' : pk === 'bucketMin' ? 'Enter a whole number, 3 or more.' : pk === 'winWeeksN' ? 'Enter a whole number, 4 or more.' : 'Enter a valid number.'); render(); return; }
       const p = el.dataset.pref.split('.');
       TJ.saveSettings(s => { let o = s; for (let i = 0; i < p.length - 1; i++) o = o[p[i]]; o[p[p.length - 1]] = v; });
       return;
     }
     if (el.dataset.prefSess) {
       const [i, k] = el.dataset.prefSess.split(':');
-      let v = k === 'name' ? el.value.trim() : C.num(el.value);
+      let v = k === 'name' ? el.value.trim().slice(0, 40) : C.num(el.value);
       if (v == null || v === '' || (k !== 'name' && (v < 0 || v > 24))) { toast('Enter a valid value.'); render(); return; }
       TJ.saveSettings(s => { s.sessions[+i][k] = v; });
       return;

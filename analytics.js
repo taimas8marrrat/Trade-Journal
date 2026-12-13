@@ -52,7 +52,7 @@
       const x = cell(r.key, c.key);
       if (!x) return '<td></td>';
       const dim = x.n < bmin();
-      return `<td style="${heatBg(x.exp, max)}${dim ? ';opacity:.5' : ''}" title="${x.n} trades">${rf(x.exp).replace('R', '')}<small>${x.n}</small></td>`;
+      return `<td style="${heatBg(x.exp, max)}${dim ? ';opacity:.5' : ''}" title="${x.n} trade${x.n === 1 ? '' : 's'}">${rf(x.exp).replace('R', '')}<small>${x.n}</small></td>`;
     }).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
 
@@ -61,7 +61,7 @@
     const s = sum(LIST), c = cur(), tbl = C.periodTable(LIST, S.settings.tzOffset, S.mode);
     const T = (l, v, sub, cls) => `<div class="tile static"><span class="lb"><span>${l}</span></span><span class="v num ${cls || ''}">${v}</span><span class="sub">${sub || ''}</span></div>`;
     let h = '<section><div class="tiles">' +
-      T('Trades', s.n, `${s.wins} wins, ${s.losses} losses`) + T('Win rate', pct(s.wr), 'Breakeven trades ignored') +
+      T('Trades', s.n, `${s.wins} win${s.wins === 1 ? '' : 's'}, ${s.losses} loss${s.losses === 1 ? '' : 'es'}`) + T('Win rate', pct(s.wr), 'Breakeven trades ignored') +
       T('Expectancy', rf(s.expR), 'Average R per trade', sgnCls(s.expR)) + T('Profit factor', pf(s.pf), 'Gross profit / gross loss') +
       T('Avg RR', `${num2(s.rrPlan)} / ${num2(s.rrFact)}`, 'Plan / actual') + T('Avg win / loss', `${s.avgWin == null ? '—' : money(s.avgWin, c)} / ${s.avgLoss == null ? '—' : money(s.avgLoss, c)}`, `Ratio ${num2(s.ratio)}`) +
       T('Total result', money(s.total, c), rf(s.totalR), sgnCls(s.total)) + T('Avg lot', s.avgLot == null ? '—' : s.avgLot.toFixed(2), 'Per trade') + '</div></section>';
@@ -109,8 +109,8 @@
     let band = '', i = 0;
     while (i < 24) { let j = i; const nm = sessAt(i); while (j < 24 && sessAt(j) === nm) j++; band += `<th colspan="${j - i}">${esc(nm)}</th>`; i = j; }
     const maxE = Math.max(0.5, ...hs.map(x => (x.exp == null ? 0 : Math.abs(x.exp))));
-    const cellE = x => (x.n ? `<td style="${heatBg(x.exp, maxE)}${x.n < bmin() ? ';opacity:.5' : ''}" title="${x.n} trades">${rf(x.exp).replace('R', '')}<small>${x.n}</small></td>` : '<td></td>');
-    const cellW = x => (x.n && x.wr != null ? `<td style="${heatBg((x.wr - 50) / 50, 1)}${x.n < bmin() ? ';opacity:.5' : ''}" title="${x.n} trades">${x.wr.toFixed(0)}%</td>` : '<td></td>');
+    const cellE = x => (x.n ? `<td style="${heatBg(x.exp, maxE)}${x.n < bmin() ? ';opacity:.5' : ''}" title="${x.n} trade${x.n === 1 ? '' : 's'}">${rf(x.exp).replace('R', '')}<small>${x.n}</small></td>` : '<td></td>');
+    const cellW = x => (x.n && x.wr != null ? `<td style="${heatBg((x.wr - 50) / 50, 1)}${x.n < bmin() ? ';opacity:.5' : ''}" title="${x.n} trade${x.n === 1 ? '' : 's'}">${x.wr.toFixed(0)}%</td>` : '<td></td>');
     let h = `<section class="card"><div class="hd"><h2>Hours of the day</h2><span class="mut">By entry time. Top row your time (UTC${off >= 0 ? '+' : ''}${off}), second row UTC.</span></div><div class="tblw"><table class="heat"><thead><tr><th></th>${band}</tr><tr><th>Local</th>${hs.map(x => `<th>${String(x.h).padStart(2, '0')}</th>`).join('')}</tr><tr><th>UTC</th>${hs.map(x => `<th style="opacity:.6">${utcH(x.h)}</th>`).join('')}</tr></thead><tbody><tr><td class="rl"><b>Expectancy</b></td>${hs.map(cellE).join('')}</tr><tr><td class="rl"><b>Win rate</b></td>${hs.map(cellW).join('')}</tr></tbody></table></div></section>`;
     h += `<section class="card"><div class="hd"><h2>Sessions</h2></div>${groupTable('sessions', groupsOf(C.groupBy(LIST, x => C.sessionOf(x.t.entryTime, S.settings)), k => k), { labelName: 'Session', sortK: 'expR' })}</section>`;
     const dg = C.groupBy(LIST, x => (C.localParts(x.t.entryTime, off).wd + 6) % 7);
@@ -128,7 +128,7 @@
     const T = (l, v, sub, cls) => `<div class="tile static"><span class="lb"><span>${l}</span></span><span class="v num ${cls || ''}">${v}</span><span class="sub">${sub}</span></div>`;
     h += `<section class="card"><div class="hd"><h2>Realized vs planned</h2><span class="mut">Price move against your stop and target, before costs</span></div><div class="tiles">` +
       T('Winners closed before TP', pct(rr.earlyPct), `${rr.early} of ${rr.winners} winners`, rr.earlyPct > 40 ? 'warn' : '') +
-      T('Profit left on the table', rr.winners ? '−' + rr.missedR.toFixed(1) + 'R' : '—', 'Planned RR minus actual on early exits') +
+      T('Profit left on the table', rr.winners ? (rr.missedR >= 0.05 ? '−' : '') + rr.missedR.toFixed(1) + 'R' : '—', 'Planned RR minus actual on early exits') +
       T('Losers cut before SL', pct(rr.cutPct), `${rr.cut} of ${rr.losers} losers`) +
       T('Losers worse than SL', pct(rr.worsePct), `${rr.worse} of ${rr.losers} losers. Slippage or a stop not honored`, rr.worsePct > 10 ? 'bad' : '') +
       (() => { const mv = LIST.filter(x => x.t.slMoves && x.t.slMoves.length); return T('Stop moved', pct(mv.length / LIST.length * 100), `${mv.length} of ${LIST.length} trades, ${rf(mv.reduce((a, x) => a + (x.c.R || 0), 0))} in total`, mv.length ? 'warn' : ''); })() + '</div></section>';

@@ -11,10 +11,29 @@
     return Math.sqrt(sum(a.map(x => (x - m) ** 2)) / (a.length - 1));
   };
 
+  /* Strict number parser. Accepts 1234, 1234.5, 1234,5, -2,5, 1 234,5, 1,234.56, 1.234,56, 1,234,567.
+     Rejects letters, %, fractions and ambiguous input such as "100,000" (thousands or decimals?), returning null. */
   function num(v) {
     if (v === null || v === undefined || v === '') return null;
     if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-    const n = parseFloat(String(v).replace(',', '.').replace(/\s/g, ''));
+    let s = String(v).replace(/[\s\u00a0\u202f]/g, '').replace(/[\u2212\u2013]/g, '-');
+    if (!s) return null;
+    const hasC = s.indexOf(',') >= 0, hasD = s.indexOf('.') >= 0;
+    if (hasC && hasD) {
+      const dec = s.lastIndexOf(',') > s.lastIndexOf('.') ? ',' : '.', th = dec === ',' ? '.' : ',';
+      const re = new RegExp('^[+-]?\\d{1,3}(?:\\' + th + '\\d{3})+(?:\\' + dec + '\\d+)?$');
+      if (!re.test(s)) return null;
+      s = s.split(th).join('').replace(dec, '.');
+    } else if (hasC) {
+      if (/^[+-]?\d{1,3}(?:,\d{3}){2,}$/.test(s)) s = s.replace(/,/g, '');
+      else if (/^[+-]?0*[1-9]\d{0,2},\d{3}$/.test(s)) return null;
+      else if (/^[+-]?\d*,\d+$/.test(s)) s = s.replace(',', '.');
+      else return null;
+    } else if (hasD && /^[+-]?\d{1,3}(?:\.\d{3}){2,}$/.test(s)) {
+      s = s.replace(/\./g, '');
+    }
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return null;
+    const n = Number(s);
     return Number.isFinite(n) ? n : null;
   }
 
@@ -30,7 +49,9 @@
   function fromInput(str, offH) {
     const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(str || '');
     if (!m) return null;
-    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - offH * H;
+    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]), c = new Date(ms);
+    if (c.getUTCFullYear() !== +m[1] || c.getUTCMonth() !== +m[2] - 1 || c.getUTCDate() !== +m[3] || +m[4] > 23 || +m[5] > 59) return null;
+    return ms - offH * H;
   }
   function dayKeyLocal(ms, offH) {
     const p = localParts(ms, offH);
@@ -43,7 +64,9 @@
   }
   function parseDate(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
-    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+    if (!m) return null;
+    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3]), c = new Date(ms);
+    return c.getUTCFullYear() === +m[1] && c.getUTCMonth() === +m[2] - 1 && c.getUTCDate() === +m[3] ? ms : null;
   }
 
   const dtfCache = {};
@@ -394,8 +417,9 @@
 
   /* ---------- stability ---------- */
   function rank(v, ok, warn, higherBetter) {
-    if (higherBetter) return v >= ok ? 'ok' : v >= warn ? 'warn' : 'bad';
-    return v <= ok ? 'ok' : v <= warn ? 'warn' : 'bad';
+    const e = 1e-9;
+    if (higherBetter) return v >= ok - e ? 'ok' : v >= warn - e ? 'warn' : 'bad';
+    return v <= ok + e ? 'ok' : v <= warn + e ? 'warn' : 'bad';
   }
   function stability(allItems, S, nowMs) {
     const list = allItems.filter(isDone).sort(byExit);
