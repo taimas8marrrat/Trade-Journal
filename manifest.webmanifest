@@ -1,6 +1,6 @@
 {
-  "name": "Trade Journal",
-  "short_name": "Trade Journal",
+  "name": "Traiderka",
+  "short_name": "Traiderka",
   "description": "Private forex day-trading journal and dashboard. Works offline, data stays on your device.",
   "start_url": "./index.html",
   "scope": "./",

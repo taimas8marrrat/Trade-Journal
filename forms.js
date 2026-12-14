@@ -1,4 +1,4 @@
-/* Trade Journal: forms and dialogs (trade, close, account, assets, export/import). */
+/* Traiderka: forms and dialogs (trade, close, account, assets, export/import). */
 (function () {
   'use strict';
   const TJ = window.TJ, C = TJ.C, S = TJ.S, A = TJ.act, $ = TJ.$, esc = TJ.esc;
@@ -603,18 +603,18 @@
     });
     return [head.join(','), ...rows].join('\n');
   }
-  function exportModal(title, text, filename) {
+  function exportModal(title, text, filename, onDone) {
     const m = TJ.modal(`<div class="mh"><h2>${esc(title)}</h2><button class="btn ghost sm" data-act="close-modal">Close</button></div><textarea id="ex-t" readonly aria-label="${esc(title)}"></textarea><div class="mf"><button class="btn" id="ex-copy">Copy</button>${TJ.downloads ? '<button class="btn primary" id="ex-dl">Save file</button>' : ''}</div>`, { wide: true });
     const ta = m.el.querySelector('#ex-t');
     ta.value = text;
     m.el.querySelector('#ex-copy').onclick = async () => {
-      try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (e) { ta.focus(); ta.select(); toast('Press Ctrl+C or long-press to copy.'); }
+      try { await navigator.clipboard.writeText(text); if (onDone) onDone(); toast('Copied'); } catch (e) { ta.focus(); ta.select(); toast('Press Ctrl+C or long-press to copy.'); }
     };
     const dl = m.el.querySelector('#ex-dl');
-    if (dl) dl.onclick = async () => { try { await TJ.downloads.save({ filename, data: text }); toast('File saved'); } catch (e) { if (!e || e.code !== 'declined') toast('Could not save the file. Use Copy instead.'); } };
+    if (dl) dl.onclick = async () => { try { await TJ.downloads.save({ filename, data: text }); if (onDone) onDone(); toast('File saved'); } catch (e) { if (!e || e.code !== 'declined') toast('Could not save the file. Use Copy instead.'); } };
   }
   TJ.exportModal = exportModal; TJ.csvCell = csvCell; TJ.parseCsv = parseCsv;
-  A['export-json'] = () => exportModal('Export all data', JSON.stringify({ app: 'trade-journal', version: 1, exportedAt: Date.now(), docs: [...S.docs.values()] }, null, 1), 'trade-journal-backup-' + C.dayKeyLocal(Date.now(), off()) + '.json');
+  A['export-json'] = () => exportModal('Export all data', JSON.stringify({ app: 'traiderka', version: 1, exportedAt: Date.now(), docs: [...S.docs.values()] }, null, 1), 'traiderka-backup-' + C.dayKeyLocal(Date.now(), off()) + '.json', TJ.markBackup);
   A['export-csv'] = () => exportModal('Export trades', tradesCsv(), 'trades-' + C.dayKeyLocal(Date.now(), off()) + '.csv');
   function validDoc(d) {
     if (!C.validateDoc(d)) return false;

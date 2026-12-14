@@ -1,0 +1,17 @@
+# Changelog
+
+## 1.0.0 - 2026-12-14
+
+First public release as an installable app (PWA).
+
+- Renamed to Traiderka. Data from the earlier "trade-journal" database is copied over once, the old copy stays untouched.
+- Data is stored in your browser (IndexedDB), with sync between open tabs and a request for persistent storage.
+- Installable on Windows, macOS, Android and iPhone from GitHub Pages; works offline.
+- Strict number parsing in forms and imports (no silent misreads such as 100,000 or 10k).
+- Import and export hardening: size limit, rejected wrong-side or zero-distance stop losses, warning before settings are replaced.
+- New buttons: delete one account, delete all data.
+- Backup reminder on the dashboard after 30 days without an export.
+- Loading watchdog with Reload and Repair buttons if the app fails to start.
+- Phone layout fixes: 44 px touch targets, one Backtest switch, readable dark theme.
+- Content Security Policy and clickjacking guard.
+- README: not financial advice, provided as is (English and Russian).

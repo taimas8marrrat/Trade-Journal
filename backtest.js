@@ -1,4 +1,4 @@
-/* Trade Journal: Backtest. Simulated trades live in sessions (folders with conditions), on virtual accounts, or on their own.
+/* Traiderka: Backtest. Simulated trades live in sessions (folders with conditions), on virtual accounts, or on their own.
    Nothing here reads or changes live accounts or trades. */
 (function () {
   'use strict';

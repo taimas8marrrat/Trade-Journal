@@ -1,4 +1,4 @@
-/* Trade Journal: Setups library. Each setup keeps its instructions, example links and example photos. */
+/* Traiderka: Setups library. Each setup keeps its instructions, example links and example photos. */
 (function () {
   'use strict';
   const TJ = window.TJ, C = TJ.C, S = TJ.S, A = TJ.act, esc = TJ.esc, { rf, toast } = TJ;

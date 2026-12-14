@@ -1,4 +1,4 @@
-/* Trade Journal: Resources. Useful links with a title, pin and archive. */
+/* Traiderka: Resources. Useful links with a title, pin and archive. */
 (function () {
   'use strict';
   const TJ = window.TJ, S = TJ.S, A = TJ.act, esc = TJ.esc, toast = TJ.toast;

@@ -1,4 +1,4 @@
-/* Trade Journal: Analytics screen (overview, assets, setups, time, errors) and dashboard advice cards. */
+/* Traiderka: Analytics screen (overview, assets, setups, time, errors) and dashboard advice cards. */
 (function () {
   'use strict';
   const TJ = window.TJ, C = TJ.C, S = TJ.S, A = TJ.act, $ = TJ.$, esc = TJ.esc;

@@ -1,4 +1,4 @@
-/* Trade Journal: state, data layer, views. Forms live in forms.js, boot in boot.js. */
+/* Traiderka: state, data layer, views. Forms live in forms.js, boot in boot.js. */
 (function () {
   'use strict';
   const C = window.TJCore;
@@ -241,13 +241,13 @@
   function renderNav() {
     const b = navBtns();
     const bt = S.route === 'bt';
-    $('#nav').innerHTML = `<div class="brand">Trade Journal<small>${bt ? 'Backtest' : 'Forex'}</small></div>${modeSw('desk')}${b.join('')}<div class="grow"></div>`;
+    $('#nav').innerHTML = `<div class="brand">Traiderka<small>${bt ? 'Backtest' : 'Forex'}</small></div>${modeSw('desk')}${b.join('')}<div class="grow"></div>`;
     const fab = '<button class="fab" data-act="new-trade" aria-label="Add trade">+</button>';
     $('#tabbar').innerHTML = bt ? b[0] + fab + modeSw('tabsw') + b[1] : b[0] + b[1] + fab + b[2] + `<button class="navb" data-act="more-menu" aria-haspopup="dialog">${ICON.prefs}<span>More</span></button>`;
   }
   const PERIODS = [['all', 'All time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['quarter', 'This quarter'], ['year', 'This year'], ['custom', 'Custom']];
   function renderBar() {
-    if (S.route === 'bt') { $('#bar').innerHTML = `${modeSw('mob-only')}<span class="sp"></span><button class="btn primary desk" data-act="new-trade">Add trade</button>`; $('#bar').classList.remove('hide'); return; }
+    if (S.route === 'bt') { $('#bar').innerHTML = `<span class="sp"></span><button class="btn primary desk" data-act="new-trade">Add trade</button>`; $('#bar').classList.remove('hide'); return; }
     const f = S.filters;
     const act = S.accounts.filter(a => !a.archived), arch = S.accounts.filter(a => a.archived);
     const o = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(l)}</option>`;
@@ -270,7 +270,7 @@
   function applyTheme() {
     const t = S.settings.theme, light = t === 'light' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
     document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
-    try { localStorage.setItem('tj-theme', t); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem('traiderka-theme', t); } catch (e) { /* storage blocked */ }
   }
   function renderBanner() {
     let h = '';
@@ -284,6 +284,7 @@
       }
     }
     if (S.loaded && S.badDocs) h += `<div class="banner bad">${S.badDocs} damaged record${S.badDocs === 1 ? ' is' : 's are'} hidden because ${S.badDocs === 1 ? 'it has' : 'they have'} invalid values. Your other data is fine. <button class="btn sm" data-act="purge-bad">Remove ${S.badDocs === 1 ? 'it' : 'them'}</button></div>`;
+    if (S.loaded && S.route !== 'bt' && S.route !== 'prefs' && S.all.length && backupDue()) h += `<div class="banner">Back up your data. ${backupAgeText()} Your data lives only in this browser. <button class="btn sm" data-act="backup-now">Export now</button> <button class="btn sm" data-act="backup-later">Remind me in ${BACKUP_SNOOZE} days</button></div>`;
     $('#banner').innerHTML = h;
   }
 
@@ -614,7 +615,8 @@
       body = `<div class="pset"><div class="prow"><div><b>Theme</b><div class="hint">Light, dark, or the same as your device.</div></div>${seg([['light', 'Light'], ['dark', 'Dark'], ['auto', 'Device']], s.theme, 'theme')}</div>
         <div class="prow"><div><b>Setups</b><div class="hint">Notes, links and example photos of your ideal setups.</div></div><button class="btn" data-act="nav" data-r="setups">Open</button></div>
         <div class="prow"><div><b>Resources</b><div class="hint">Your saved links.</div></div><button class="btn" data-act="nav" data-r="resources">Open</button></div>
-        <div class="prow"><div><b>Your time zone</b><div class="hint">Hours from UTC, for example 5 for Kazakhstan. Times in the journal and the day rules follow it.</div></div>${num('p-tz', 'tzOffset', s.tzOffset, { step: 0.5 })}</div></div>`;
+        <div class="prow"><div><b>Your time zone</b><div class="hint">Hours from UTC, for example 5 for Kazakhstan. Times in the journal and the day rules follow it.</div></div>${num('p-tz', 'tzOffset', s.tzOffset, { step: 0.5 })}</div>
+        <div class="prow"><div><b>About</b><div class="hint">Traiderka version ${esc(TJ.VERSION)}. Not financial advice. Provided as is, without warranty.</div></div><a class="btn" href="https://github.com/taimas8marrrat/Traiderka/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">What changed</a></div></div>`;
     } else if (tab === 'dashboard') {
       const opts = k => Object.keys(HERO_LABEL).map(o => `<option value="${o}"${o === s.heroStats[k] ? ' selected' : ''}>${HERO_LABEL[o]}</option>`).join('');
       body = `<div class="pset"><div class="prow col"><div><b>Three numbers on the first screen</b><div class="hint">Pick what you want to see first. A number you choose twice swaps places.</div></div><div class="trio-pick">${[0, 1, 2].map(k => `<select data-pref-hero="${k}" aria-label="Number ${k + 1}">${opts(k)}</select>`).join('')}</div></div>
@@ -646,7 +648,7 @@
     if (S._seen !== S.route) { S._seen = S.route; const vv = $('#view'); vv.classList.remove('enter'); void vv.offsetWidth; vv.classList.add('enter'); }
     try { $('#view').innerHTML = (Object.prototype.hasOwnProperty.call(VIEWS, S.route) ? VIEWS[S.route] : dashView)(); }
     catch (e) { $('#view').innerHTML = '<div class="banner bad">This screen failed to draw. Reload the page. If it repeats, export your data in Settings.</div>'; if (window.console) console.error(e); }
-    { const v = $('#view'); if (!v.querySelector('h1')) { const r = ROUTES.find(x => x[0] === S.route); const h1 = document.createElement('h1'); h1.className = 'sr-only'; h1.textContent = S.route === 'bt' ? 'Backtest' : r ? r[1] : 'Trade Journal'; v.insertBefore(h1, v.firstChild); }
+    { const v = $('#view'); if (!v.querySelector('h1')) { const r = ROUTES.find(x => x[0] === S.route); const h1 = document.createElement('h1'); h1.className = 'sr-only'; h1.textContent = S.route === 'bt' ? 'Backtest' : r ? r[1] : 'Traiderka'; v.insertBefore(h1, v.firstChild); }
       v.querySelectorAll('.prow').forEach(row => { const b = row.querySelector('b'); row.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([aria-label]),select:not([aria-label])').forEach(i => { if (b && !(i.labels && i.labels.length)) i.setAttribute('aria-label', b.textContent); }); }); }
     if (S.route === 'dash') drawEquity();
     if (S.route === 'accounts') drawAccCurves();
@@ -671,7 +673,19 @@
   window.addEventListener('resize', () => { clearTimeout(TJ._rt); TJ._rt = setTimeout(() => { if (S.route === 'journal' || S.route === 'analytics') render(); else if (S.route === 'accounts') drawAccCurves(); else drawEquity(); }, 150); });
 
   /* ---------- events ---------- */
+  /* Backup reminder: shown when there are trades and no export for BACKUP_DAYS days. Times are kept per device. */
+  TJ.VERSION = '1.0.0';
+  const BACKUP_DAYS = 30, BACKUP_SNOOZE = 7, DAY = 864e5;
+  const lsGet = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) { /* ignore */ } };
+  TJ.markBackup = () => { lsSet('traiderka-lastbackup', Date.now()); };
+  function backupBase() { let b = lsGet('traiderka-lastbackup'); if (!b) { b = lsGet('traiderka-since'); if (!b) { b = Date.now(); lsSet('traiderka-since', b); } } return b; }
+  function backupDue() { const now = Date.now(); return now - backupBase() >= BACKUP_DAYS * DAY && now >= lsGet('traiderka-snooze'); }
+  function backupAgeText() { const d = Math.floor((Date.now() - backupBase()) / DAY); return lsGet('traiderka-lastbackup') ? `Last export was ${d} days ago.` : `No export yet, and you started ${d} days ago.`; }
+
   const A = TJ.act;
+  A['backup-now'] = () => { S.prefTab = 'data'; location.hash = 'prefs'; };
+  A['backup-later'] = () => { lsSet('traiderka-snooze', Date.now() + BACKUP_SNOOZE * DAY); render(); };
   A.ptab = el => { S.prefTab = el.dataset.k; render(); };
   A.theme = el => { TJ.saveSettings(s => { s.theme = el.dataset.v; }); };
   A.preset = el => { if (el.dataset.v === 'custom') return; TJ.saveSettings(s => { s.th = C.thPreset(el.dataset.v); }); };

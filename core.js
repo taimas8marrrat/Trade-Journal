@@ -1,4 +1,4 @@
-/* Trade Journal core: pure calculation functions, no DOM, no storage. */
+/* Traiderka core: pure calculation functions, no DOM, no storage. */
 (function (root) {
   'use strict';
   const H = 3600000, DAY = 86400000;

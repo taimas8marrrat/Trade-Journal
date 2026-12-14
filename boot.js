@@ -1,4 +1,4 @@
-/* Trade Journal: start-up. Opens local browser storage and draws the first screen. */
+/* Traiderka: start-up. Opens local browser storage and draws the first screen. */
 (async function () {
   'use strict';
   const TJ = window.TJ, S = TJ.S;

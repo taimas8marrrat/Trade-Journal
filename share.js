@@ -1,4 +1,4 @@
-/* Trade Journal: shareable trade image (1920x1080, black background). */
+/* Traiderka: shareable trade image (1920x1080, black background). */
 (function () {
   'use strict';
   const TJ = window.TJ, C = TJ.C, S = TJ.S, esc = TJ.esc, A = TJ.act, { px, toast } = TJ;

@@ -1,7 +1,7 @@
-/* Trade Journal service worker: lets the app install and work offline.
+/* Traiderka service worker: lets the app install and work offline.
    Network first, bypassing the browser's HTTP cache so updates arrive at once; cached copy when offline.
    Bump CACHE on every release. */
-const CACHE = 'trade-journal-v2';
+const CACHE = 'traiderka-v3';
 const FILES = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'analytics.js', 'forms.js', 'share.js', 'setups.js', 'resources.js', 'backtest.js', 'storage.js', 'boot.js', 'pwa.js', 'theme.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 const KNOWN = new Set(FILES.map(f => new URL(f, self.location).href));
 
@@ -10,7 +10,7 @@ self.addEventListener('install', e => {
     caches.open(CACHE)
       .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
-      .catch(err => { console.error('Trade Journal: could not cache all files', err); throw err; })
+      .catch(err => { console.error('Traiderka: could not cache all files', err); throw err; })
   );
 });
 self.addEventListener('activate', e => {
