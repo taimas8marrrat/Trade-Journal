@@ -47,9 +47,9 @@
   /* ---------- data layer ---------- */
   const path = id => 'data/users/' + S.uid + '/' + id;
   function derive() {
-    const accounts = [], assets = [], trades = [], adjusts = [], resources = [], btests = [], btrades = [], baccs = [], bsess = [];
+    const accounts = [], assets = [], trades = [], adjusts = [], resources = [], topics = [], btests = [], btrades = [], baccs = [], bsess = [];
     let settings = null;
-    const imgs = new Map();
+    const imgs = new Map(), timgs = new Map();
     let bad = 0; const badIds = [];
     for (const d of S.docs.values()) {
       if (!d || !d.kind) continue;
@@ -64,16 +64,20 @@
       else if (d.kind === 'bacc') baccs.push(d);
       else if (d.kind === 'bsess') bsess.push(d);
       else if (d.kind === 'resource') resources.push(d);
+      else if (d.kind === 'topic') topics.push(d);
+      else if (d.kind === 'topicimg') { if (!timgs.has(d.topicId)) timgs.set(d.topicId, []); timgs.get(d.topicId).push(d); }
       else if (d.kind === 'setupimg') { if (!imgs.has(d.setupId)) imgs.set(d.setupId, []); imgs.get(d.setupId).push(d); }
     }
     accounts.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     S.accounts = accounts; S.assets = assets; S.trades = trades;
     S.adjusts = adjusts.filter(a => accounts.some(x => x.id === a.accountId)).sort((x, y) => x.time - y.time);
-    S.resources = resources;
+    S.resources = resources; S.topics = topics;
     S.btests = btests; S.btrades = btrades; S.baccs = baccs; S.bsess = bsess;
     S.settings = C.mergeSettings(settings);
     imgs.forEach(l => l.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
     S.setupImgs = imgs;
+    timgs.forEach(l => l.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
+    S.topicImgs = timgs;
     S.badDocs = bad; S.badIds = badIds;
     S.accMap = new Map(accounts.map(a => [a.id, a]));
     if (S.filters.acc !== 'all' && !S.accMap.has(S.filters.acc)) S.filters.acc = 'all';
@@ -253,11 +257,12 @@
     journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M9 9h6M9 13h6"/></svg>',
     accounts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
     setups: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-4 4 3 4-5 5 5"/><circle cx="8" cy="9" r="1.2"/></svg>',
+    notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></svg>',
     resources: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></svg>',
     bt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L5 19a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 19l-5-10V3"/><path d="M7.5 15h9"/></svg>',
     prefs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>'
   };
-  const ROUTES = [['dash', 'Dashboard'], ['analytics', 'Analytics'], ['journal', 'Journal'], ['accounts', 'Accounts'], ['setups', 'Setups'], ['resources', 'Resources'], ['prefs', 'Settings']];
+  const ROUTES = [['dash', 'Dashboard'], ['analytics', 'Analytics'], ['journal', 'Journal'], ['accounts', 'Accounts'], ['setups', 'Setups'], ['notes', 'Notes'], ['resources', 'Resources'], ['prefs', 'Settings']];
   const modeSw = cls => `<div class="modesw ${cls || ''}" role="group" aria-label="Mode"><button data-act="nav" data-r="dash" aria-pressed="${S.route !== 'bt'}">Live</button><button data-act="nav" data-r="bt" aria-pressed="${S.route === 'bt'}">Backtest</button></div>`;
   TJ.modeSw = modeSw;
   function navBtns() {
@@ -293,7 +298,7 @@
         <button class="btn ghost" data-act="reset-filters">Reset</button></div>`;
     }
     $('#bar').innerHTML = h;
-    $('#bar').classList.toggle('hide', S.route === 'prefs' || S.route === 'accounts' || S.route === 'setups' || S.route === 'resources');
+    $('#bar').classList.toggle('hide', S.route === 'prefs' || S.route === 'accounts' || S.route === 'setups' || S.route === 'notes' || S.route === 'resources');
   }
   function applyTheme() {
     const t = S.settings.theme, light = t === 'light' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
@@ -643,6 +648,7 @@
     if (tab === 'general') {
       body = `<div class="pset"><div class="prow"><div><b>Theme</b><div class="hint">Light, dark, or the same as your device.</div></div>${seg([['light', 'Light'], ['dark', 'Dark'], ['auto', 'Device']], s.theme, 'theme')}</div>
         <div class="prow"><div><b>Setups</b><div class="hint">Notes, links and example photos of your ideal setups.</div></div><button class="btn" data-act="nav" data-r="setups">Open</button></div>
+        <div class="prow"><div><b>Notes</b><div class="hint">Topics with your rules and observations.</div></div><button class="btn" data-act="nav" data-r="notes">Open</button></div>
         <div class="prow"><div><b>Resources</b><div class="hint">Your saved links.</div></div><button class="btn" data-act="nav" data-r="resources">Open</button></div>
         <div class="prow"><div><b>Your time zone</b><div class="hint">Hours from UTC, for example 5 for Kazakhstan. Times in the journal and the day rules follow it.</div></div>${num('p-tz', 'tzOffset', s.tzOffset, { step: 0.5 })}</div>
         <div class="prow"><div><b>About</b><div class="hint">Traiderka version ${esc(TJ.VERSION)}. Not financial advice. Provided as is, without warranty.</div></div><a class="btn" href="https://github.com/taimas8marrrat/Traiderka/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">What changed</a></div></div>`;
@@ -720,7 +726,7 @@
   A.preset = el => { if (el.dataset.v === 'custom') return; TJ.saveSettings(s => { s.th = C.thPreset(el.dataset.v); }); };
   A.nav = el => { location.hash = el.dataset.r; };
   A['more-menu'] = () => {
-    const items = [['accounts', 'Accounts'], ['setups', 'Setups'], ['resources', 'Resources'], ['prefs', 'Settings']];
+    const items = [['accounts', 'Accounts'], ['setups', 'Setups'], ['notes', 'Notes'], ['resources', 'Resources'], ['prefs', 'Settings']];
     TJ.modal(`<div class="mh"><h2>More</h2><button class="btn ghost sm" data-act="close-modal">Close</button></div><div class="list">${items.map(([r, l]) => `<button class="navb moreb" data-act="more-go" data-r="${r}">${ICON[r]}<span>${l}</span></button>`).join('')}</div>`);
   };
   A['more-go'] = el => { TJ.closeTop(); location.hash = el.dataset.r; };
@@ -752,7 +758,7 @@
   };
   A['wipe-all'] = async () => {
     if (!TJ.loadedGuard()) return;
-    if (!(await TJ.confirm({ title: 'Delete all data?', text: 'Every account, trade, setup, resource, backtest and setting in this browser will be deleted. Export a backup first.', ok: 'Continue', danger: true }))) return;
+    if (!(await TJ.confirm({ title: 'Delete all data?', text: 'Every account, trade, setup, note, resource, backtest and setting in this browser will be deleted. Export a backup first.', ok: 'Continue', danger: true }))) return;
     if (!(await TJ.confirm({ title: 'Are you sure?', text: 'This cannot be undone.', ok: 'Delete everything', danger: true }))) return;
     try { await S.db.clearAll(); location.reload(); }
     catch (e) { toast('Could not delete the data. The browser storage may be blocked.'); }
