@@ -47,9 +47,9 @@
   /* ---------- data layer ---------- */
   const path = id => 'data/users/' + S.uid + '/' + id;
   function derive() {
-    const accounts = [], assets = [], trades = [], adjusts = [], resources = [], btests = [], btrades = [], baccs = [], bsess = [];
+    const accounts = [], assets = [], trades = [], adjusts = [], resources = [], topics = [], btests = [], btrades = [], baccs = [], bsess = [];
     let settings = null;
-    const imgs = new Map();
+    const imgs = new Map(), timgs = new Map();
     let bad = 0; const badIds = [];
     for (const d of S.docs.values()) {
       if (!d || !d.kind) continue;
@@ -64,22 +64,53 @@
       else if (d.kind === 'bacc') baccs.push(d);
       else if (d.kind === 'bsess') bsess.push(d);
       else if (d.kind === 'resource') resources.push(d);
+      else if (d.kind === 'topic') topics.push(d);
+      else if (d.kind === 'topicimg') { if (!timgs.has(d.topicId)) timgs.set(d.topicId, []); timgs.get(d.topicId).push(d); }
       else if (d.kind === 'setupimg') { if (!imgs.has(d.setupId)) imgs.set(d.setupId, []); imgs.get(d.setupId).push(d); }
     }
     accounts.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     S.accounts = accounts; S.assets = assets; S.trades = trades;
     S.adjusts = adjusts.filter(a => accounts.some(x => x.id === a.accountId)).sort((x, y) => x.time - y.time);
-    S.resources = resources;
+    S.resources = resources; S.topics = topics;
     S.btests = btests; S.btrades = btrades; S.baccs = baccs; S.bsess = bsess;
     S.settings = C.mergeSettings(settings);
     imgs.forEach(l => l.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
     S.setupImgs = imgs;
+    timgs.forEach(l => l.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
+    S.topicImgs = timgs;
     S.badDocs = bad; S.badIds = badIds;
     S.accMap = new Map(accounts.map(a => [a.id, a]));
     if (S.filters.acc !== 'all' && !S.accMap.has(S.filters.acc)) S.filters.acc = 'all';
     S.assetMap = new Map(assets.map(a => [a.id, a]));
     S.all = trades.map(t => ({ t, c: C.calcTrade(t, S.accMap.get(t.accountId)) }));
+    gradeRisk();
   }
+  /* Risk limit of an account: its own setting, else the default risk from Settings. */
+  TJ.riskLimit = a => (a && a.riskPct > 0 ? a.riskPct : S.settings.defaultRisk);
+  /* Earlier risk % on the account (up to 20 trades opened before the time), for the "above your average" check. */
+  TJ.prevRiskPcts = (accId, before, skipId) => S.all.filter(x => x.t.accountId === accId && x.t.id !== skipId && x.t.entryTime < before && x.c.riskPct > 0)
+    .sort((p, q) => p.t.entryTime - q.t.entryTime).slice(-20).map(x => x.c.riskPct);
+  /* Grades every trade against its account limit and the account's earlier trades. Stored as x.rk. */
+  function gradeRisk() {
+    const by = new Map();
+    S.all.forEach(x => { if (!by.has(x.t.accountId)) by.set(x.t.accountId, []); by.get(x.t.accountId).push(x); });
+    by.forEach((l, accId) => {
+      const lim = TJ.riskLimit(S.accMap.get(accId)), prev = [];
+      l.sort((p, q) => p.t.entryTime - q.t.entryTime || String(p.t.id).localeCompare(String(q.t.id))).forEach(x => {
+        x.rk = C.riskCheck(x.c.riskPct, lim, prev.slice(-20));
+        if (x.c.riskPct > 0) prev.push(x.c.riskPct);
+      });
+    });
+  }
+  /* Short text for a risk grade, used in the journal badge tooltip and the trade card. */
+  TJ.riskText = function (rk, riskPct) {
+    if (!rk || rk.lvl === 'ok') return '';
+    const p = v => (Math.round(v * 100) / 100) + '%', out = [];
+    if (rk.overLimit) out.push(`Risk ${p(riskPct)} is ${rk.lvl === 'bad' ? rk.ratio.toFixed(1) + 'x' : 'above'} the account limit of ${p(rk.limit)}.`);
+    if (rk.overAvg) out.push(`It is ${rk.avgRatio.toFixed(1)}x your average risk over the previous ${rk.avgN} trades (${p(rk.avg)}).`);
+    return out.join(' ');
+  };
+  TJ.riskPill = (x, cls) => (x.rk && x.rk.lvl !== 'ok' ? ` <span class="pill ${x.rk.lvl}${cls ? ' ' + cls : ''}" title="${esc(TJ.riskText(x.rk, x.c.riskPct))}">${x.rk.lvl === 'bad' ? 'High risk' : 'Risk up'}</span>` : '');
   TJ.derive = derive;
   TJ.put = async function (doc) {
     const prev = S.docs.get(doc.id);
@@ -159,6 +190,7 @@
   TJ.setupName = id => nameOf(S.settings.setups, id) || '—';
   TJ.errorName = id => (id ? nameOf(S.settings.errors, id) || 'Unknown' : 'No error');
   TJ.itemsFor = accId => S.all.filter(x => x.t.accountId === accId);
+  TJ.adjsFor = accId => S.adjusts.filter(j => j.accountId === accId);
 
   /* ---------- toasts and modals ---------- */
   function toast(msg, undo) {
@@ -225,11 +257,12 @@
     journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M9 9h6M9 13h6"/></svg>',
     accounts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
     setups: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-4 4 3 4-5 5 5"/><circle cx="8" cy="9" r="1.2"/></svg>',
+    notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></svg>',
     resources: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></svg>',
     bt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L5 19a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 19l-5-10V3"/><path d="M7.5 15h9"/></svg>',
     prefs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>'
   };
-  const ROUTES = [['dash', 'Dashboard'], ['analytics', 'Analytics'], ['journal', 'Journal'], ['accounts', 'Accounts'], ['setups', 'Setups'], ['resources', 'Resources'], ['prefs', 'Settings']];
+  const ROUTES = [['dash', 'Dashboard'], ['analytics', 'Analytics'], ['journal', 'Journal'], ['accounts', 'Accounts'], ['setups', 'Setups'], ['notes', 'Notes'], ['resources', 'Resources'], ['prefs', 'Settings']];
   const modeSw = cls => `<div class="modesw ${cls || ''}" role="group" aria-label="Mode"><button data-act="nav" data-r="dash" aria-pressed="${S.route !== 'bt'}">Live</button><button data-act="nav" data-r="bt" aria-pressed="${S.route === 'bt'}">Backtest</button></div>`;
   TJ.modeSw = modeSw;
   function navBtns() {
@@ -265,7 +298,7 @@
         <button class="btn ghost" data-act="reset-filters">Reset</button></div>`;
     }
     $('#bar').innerHTML = h;
-    $('#bar').classList.toggle('hide', S.route === 'prefs' || S.route === 'accounts' || S.route === 'setups' || S.route === 'resources');
+    $('#bar').classList.toggle('hide', S.route === 'prefs' || S.route === 'accounts' || S.route === 'setups' || S.route === 'notes' || S.route === 'resources');
   }
   function applyTheme() {
     const t = S.settings.theme, light = t === 'light' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
@@ -352,7 +385,7 @@
     const propsIn = scopeAccounts().filter(a => a.type === 'prop' && !a.archived);
     let lim = null;
     propsIn.forEach(a => {
-      const ps = C.propState(a, TJ.itemsFor(a.id), S.settings, Date.now());
+      const ps = C.propState(a, TJ.itemsFor(a.id), S.settings, Date.now(), TJ.adjsFor(a.id));
       const dp = ps.dLim > 0 ? ps.dLeft / ps.dLim * 100 : 100, tp = ps.tLim > 0 ? ps.tLeft / ps.tLim * 100 : 100;
       const v = Math.min(dp, tp), lvl = [ps.dLvl, ps.tLvl].includes('breach') ? 'bad' : [ps.dLvl, ps.tLvl].includes('danger') ? 'bad' : [ps.dLvl, ps.tLvl].includes('warn') ? 'warn' : '';
       if (!lim || v < lim.v) lim = { v, lvl, sub: (dp <= tp ? 'of the daily limit' : 'of the total limit') + (propsIn.length > 1 ? ', ' + a.name : '') };
@@ -403,7 +436,7 @@
 
   /* ---------- prop panel ---------- */
   function propPanel(acc, compact) {
-    const ps = C.propState(acc, TJ.itemsFor(acc.id), S.settings, Date.now());
+    const ps = C.propState(acc, TJ.itemsFor(acc.id), S.settings, Date.now(), TJ.adjsFor(acc.id));
     const cur = acc.currency || 'USD';
     const lvlTxt = { ok: 'Within limits', warn: 'Limit warning', danger: 'Limit danger', breach: 'Limit breached' };
     const worst = [ps.dLvl, ps.tLvl].includes('breach') ? 'breach' : [ps.dLvl, ps.tLvl].includes('danger') ? 'danger' : [ps.dLvl, ps.tLvl].includes('warn') ? 'warn' : 'ok';
@@ -511,7 +544,7 @@
     if (mob) {
       h += '<div class="list">' + rows.map(x => {
         const t = x.t, a = S.accMap.get(t.accountId) || {}, cur = a.currency || 'USD', closed = t.status === 'closed';
-        return `<div class="tcard" role="button" tabindex="0" data-act="open-trade" data-id="${esc(t.id)}"><div class="l0">${esc(fday(closed ? t.exitTime : t.entryTime))}${t.setupId ? ' · ' + esc(TJ.setupName(t.setupId)) : ''}${closed ? '' : ' <span class="pill acc">Open</span>'}${t.slMoves && t.slMoves.length ? ' <span class="pill bad">SL moved</span>' : ''}</div><div class="l1"><span><b>${esc(t.symbol)}</b> <span class="dir ${t.dir === 'long' ? 'long' : 'short'}">${t.dir === 'long' ? 'Long' : 'Short'}</span> <span class="mut">${esc(a.name || '')}</span></span><span class="num ${sgn(x.c.net)}"><b>${closed ? money(x.c.net, cur) : '—'}</b> ${closed ? rf(x.c.R) : ''}</span></div></div>`;
+        return `<div class="tcard" role="button" tabindex="0" data-act="open-trade" data-id="${esc(t.id)}"><div class="l0">${esc(fday(closed ? t.exitTime : t.entryTime))}${t.setupId ? ' · ' + esc(TJ.setupName(t.setupId)) : ''}${closed ? '' : ' <span class="pill acc">Open</span>'}${t.slMoves && t.slMoves.length ? ' <span class="pill bad">SL moved</span>' : ''}${TJ.riskPill(x)}</div><div class="l1"><span><b>${esc(t.symbol)}</b> <span class="dir ${t.dir === 'long' ? 'long' : 'short'}">${t.dir === 'long' ? 'Long' : 'Short'}</span> <span class="mut">${esc(a.name || '')}</span></span><span class="num ${sgn(x.c.net)}"><b>${closed ? money(x.c.net, cur) : '—'}</b> ${closed ? rf(x.c.R) : ''}</span></div></div>`;
       }).join('') + '</div></section>';
       return h;
     }
@@ -519,14 +552,14 @@
     h += `<div class="tblw"><table><thead><tr><th class="nosort"><input type="checkbox" data-act="sel-all" aria-label="Select all"${sel.size && sel.size === rows.length ? ' checked' : ''}></th>${th('time', 'Date')}<th class="nosort">Setup</th>${th('asset', 'Asset')}<th class="nosort">Direction</th>${th('account', 'Broker')}${th('net', 'Result', 'r')}${th('R', 'R', 'r')}</tr></thead><tbody>`;
     h += rows.map(x => {
       const t = x.t, a = S.accMap.get(t.accountId) || {}, cur = a.currency || 'USD', closed = t.status === 'closed';
-      return `<tr data-act="open-trade" data-id="${esc(t.id)}" tabindex="0"><td><input type="checkbox" data-act="sel-row" data-id="${esc(t.id)}" aria-label="Select trade"${sel.has(t.id) ? ' checked' : ''}></td><td>${esc(fday(closed ? t.exitTime : t.entryTime))}${closed ? '' : ' <span class="pill acc">Open</span>'}</td><td>${esc(t.setupId ? TJ.setupName(t.setupId) : '')}</td><td><b>${esc(t.symbol)}</b>${t.slMoves && t.slMoves.length ? ' <span class="pill bad">SL moved</span>' : ''}</td><td><span class="dir ${t.dir === 'long' ? 'long' : 'short'}">${t.dir === 'long' ? 'Long' : 'Short'}</span></td><td>${esc(a.name || '')}</td><td class="r num ${sgn(x.c.net)}">${closed ? money(x.c.net, cur) : '—'}</td><td class="r num ${sgn(x.c.R)}">${closed ? rf(x.c.R) : '—'}</td></tr>`;
+      return `<tr data-act="open-trade" data-id="${esc(t.id)}" tabindex="0"><td><input type="checkbox" data-act="sel-row" data-id="${esc(t.id)}" aria-label="Select trade"${sel.has(t.id) ? ' checked' : ''}></td><td>${esc(fday(closed ? t.exitTime : t.entryTime))}${closed ? '' : ' <span class="pill acc">Open</span>'}</td><td>${esc(t.setupId ? TJ.setupName(t.setupId) : '')}</td><td><b>${esc(t.symbol)}</b>${t.slMoves && t.slMoves.length ? ' <span class="pill bad">SL moved</span>' : ''}${TJ.riskPill(x)}</td><td><span class="dir ${t.dir === 'long' ? 'long' : 'short'}">${t.dir === 'long' ? 'Long' : 'Short'}</span></td><td>${esc(a.name || '')}</td><td class="r num ${sgn(x.c.net)}">${closed ? money(x.c.net, cur) : '—'}</td><td class="r num ${sgn(x.c.R)}">${closed ? rf(x.c.R) : '—'}</td></tr>`;
     }).join('');
     return h + '</tbody></table></div></section>';
   }
 
   /* ---------- accounts ---------- */
-  /* Broker balance = start + corrections + closed trades. Prop accounts have no corrections. */
-  function accAdjSum(a) { return a.type === 'broker' ? C.sum(S.adjusts.filter(j => j.accountId === a.id).map(j => j.amount)) : 0; }
+  /* Balance = start + corrections + closed trades. Prop corrections also count in drawdown (see propState). */
+  function accAdjSum(a) { return C.sum(TJ.adjsFor(a.id).map(j => j.amount)); }
   function accBalance(a, done) { return a.size + accAdjSum(a) + C.sum(done.map(x => x.c.net)); }
   TJ.accBalance = accBalance;
   function accPoints(a, done) {
@@ -560,12 +593,13 @@
       const bal = accBalance(a, done), adj = accAdjSum(a);
       const na = S.assets.filter(s => s.accountId === a.id && !s.archived).length;
       const lim = p => (a.limUnit === 'money' ? money(a.size * p / 100, cur, false) : +(+p).toFixed(4) + '%');
+      const riskLine = `<div class="mut num">Risk limit per trade ${+TJ.riskLimit(a).toFixed(2)}%${a.riskPct > 0 ? '' : ' (default from Settings)'}</div>`;
       const propLine = a.type === 'prop' ? `<div class="mut num">Daily limit ${lim(a.dailyPct)} · total limit ${lim(a.totalPct)} · profit target ${lim(a.payoutPct || 2)}</div>` : '';
-      const adjLine = a.type === 'broker' && adj ? ` · corrections ${money(adj, cur)}` : '';
+      const adjLine = adj ? ` · corrections ${money(adj, cur)}` : '';
       let extra = '';
       if (a.type === 'prop' && !a.archived) extra = propPanel(a, false);
       else if (a.type === 'broker') extra = accPoints(a, done).length >= 2 ? `<div class="chart" id="eqa-${esc(a.id)}"></div>` : '<div class="hint" style="margin-top:10px">The balance curve starts with the first closed trade or balance correction.</div>';
-      h += `<section class="card"><div class="hd"><div><h2>${esc(a.name)} <span class="pill ${a.type === 'prop' ? 'acc' : ''}">${a.type === 'prop' ? 'Prop' : 'Broker'}</span>${a.archived ? ' <span class="pill">Archived</span>' : ''}</h2><div class="mut num">Start ${money(a.size, cur, false)}${adjLine} · balance ${money(bal, cur, false)} · ${done.length} closed · ${items.length - done.length} open · ${na} asset${na === 1 ? '' : 's'}</div>${propLine}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${a.type === 'broker' && !a.archived ? `<button class="btn sm" data-act="adj-open" data-id="${esc(a.id)}">Correct balance</button>` : ''}<button class="btn sm" data-act="assets" data-id="${esc(a.id)}">Assets and costs</button><button class="btn sm" data-act="edit-account" data-id="${esc(a.id)}">Edit</button><button class="btn sm" data-act="archive-account" data-id="${esc(a.id)}">${a.archived ? 'Restore' : 'Archive'}</button><button class="btn sm danger" data-act="delete-account" data-id="${esc(a.id)}">Delete</button></div></div>${extra}</section>`;
+      h += `<section class="card"><div class="hd"><div><h2>${esc(a.name)} <span class="pill ${a.type === 'prop' ? 'acc' : ''}">${a.type === 'prop' ? 'Prop' : 'Broker'}</span>${a.archived ? ' <span class="pill">Archived</span>' : ''}</h2><div class="mut num">Start ${money(a.size, cur, false)}${adjLine} · balance ${money(bal, cur, false)} · ${done.length} closed · ${items.length - done.length} open · ${na} asset${na === 1 ? '' : 's'}</div>${propLine}${riskLine}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${!a.archived ? `<button class="btn sm" data-act="adj-open" data-id="${esc(a.id)}">Correct balance</button>` : ''}<button class="btn sm" data-act="assets" data-id="${esc(a.id)}">Assets and costs</button><button class="btn sm" data-act="edit-account" data-id="${esc(a.id)}">Edit</button><button class="btn sm" data-act="archive-account" data-id="${esc(a.id)}">${a.archived ? 'Restore' : 'Archive'}</button><button class="btn sm danger" data-act="delete-account" data-id="${esc(a.id)}">Delete</button></div></div>${extra}</section>`;
     });
     return h;
   }
@@ -615,6 +649,7 @@
       body = `<div class="pset"><div class="prow"><div><b>Theme</b><div class="hint">Light, dark, or the same as your device.</div></div>${seg([['light', 'Light'], ['dark', 'Dark'], ['auto', 'Device']], s.theme, 'theme')}</div>
         <div class="prow"><div><b>Intro and tour</b><div class="hint">Watch the welcome presentation and the button tour again.</div></div><button class="btn" data-act="replay-intro">Replay</button></div>
         <div class="prow"><div><b>Setups</b><div class="hint">Notes, links and example photos of your ideal setups.</div></div><button class="btn" data-act="nav" data-r="setups">Open</button></div>
+        <div class="prow"><div><b>Notes</b><div class="hint">Topics with your rules and observations.</div></div><button class="btn" data-act="nav" data-r="notes">Open</button></div>
         <div class="prow"><div><b>Resources</b><div class="hint">Your saved links.</div></div><button class="btn" data-act="nav" data-r="resources">Open</button></div>
         <div class="prow"><div><b>Your time zone</b><div class="hint">Hours from UTC, for example 5 for Kazakhstan. Times in the journal and the day rules follow it.</div></div>${num('p-tz', 'tzOffset', s.tzOffset, { step: 0.5 })}</div>
         <div class="prow"><div><b>About</b><div class="hint">Traiderka version ${esc(TJ.VERSION)}. Not financial advice. Provided as is, without warranty.</div></div><a class="btn" href="https://github.com/taimas8marrrat/Traiderka/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">What changed</a></div></div>`;
@@ -692,7 +727,7 @@
   A.preset = el => { if (el.dataset.v === 'custom') return; TJ.saveSettings(s => { s.th = C.thPreset(el.dataset.v); }); };
   A.nav = el => { location.hash = el.dataset.r; };
   A['more-menu'] = () => {
-    const items = [['accounts', 'Accounts'], ['setups', 'Setups'], ['resources', 'Resources'], ['prefs', 'Settings']];
+    const items = [['accounts', 'Accounts'], ['setups', 'Setups'], ['notes', 'Notes'], ['resources', 'Resources'], ['prefs', 'Settings']];
     TJ.modal(`<div class="mh"><h2>More</h2><button class="btn ghost sm" data-act="close-modal">Close</button></div><div class="list">${items.map(([r, l]) => `<button class="navb moreb" data-act="more-go" data-r="${r}">${ICON[r]}<span>${l}</span></button>`).join('')}</div>`);
   };
   A['more-go'] = el => { TJ.closeTop(); location.hash = el.dataset.r; };
@@ -724,7 +759,7 @@
   };
   A['wipe-all'] = async () => {
     if (!TJ.loadedGuard()) return;
-    if (!(await TJ.confirm({ title: 'Delete all data?', text: 'Every account, trade, setup, resource, backtest and setting in this browser will be deleted. Export a backup first.', ok: 'Continue', danger: true }))) return;
+    if (!(await TJ.confirm({ title: 'Delete all data?', text: 'Every account, trade, setup, note, resource, backtest and setting in this browser will be deleted. Export a backup first.', ok: 'Continue', danger: true }))) return;
     if (!(await TJ.confirm({ title: 'Are you sure?', text: 'This cannot be undone.', ok: 'Delete everything', danger: true }))) return;
     try { await S.db.clearAll(); if (window.TJIntro) window.TJIntro.reset(); location.reload(); }
     catch (e) { toast('Could not delete the data. The browser storage may be blocked.'); }

@@ -5,6 +5,12 @@
 - Intro presentation on first launch and after "Delete all data": Traiderka vs Excel and Notion, benefits, honest limits, tagline "Trade the plan. Track the truth."
 - Theme picker with live previews (dashboard, trade form, analytics), then a guided tour of the main buttons on desktop and phone. Replay it in Settings > General.
 - New look for the whole app: Inter font (bundled, works offline), deeper dark theme, faint grid, rounded cards, bolder numbers, pill buttons.
+- New Notes screen: topics with a description and a feed of short dated entries, optional photos, pin, archive, search and delete with undo.
+- Topics can be linked to setups, and trades can be tagged with topics in the trade form (under More). Topics linked to the chosen setup are suggested in the form.
+- Prop accounts: Correct balance. The difference is saved in the account history and counts in the balance, profit target and daily and total drawdown.
+- Broker accounts: corrections have a type (deposit, withdrawal, fee, balance fix) and show in the account history.
+- Risk limit per account ("Risk limit per trade, %"). New trades start with it. Trades above it are never blocked: the trade form shows a yellow warning above the limit and a red one above 1.5x the limit, and also warns at 2x your average risk of the previous trades.
+- Journal and trade card: "Risk up" (yellow) and "High risk" (red) badges.
 
 ## 1.0.0 - 2026-12-14
 
