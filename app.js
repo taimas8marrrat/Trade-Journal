@@ -243,11 +243,11 @@
     const bt = S.route === 'bt';
     $('#nav').innerHTML = `<div class="brand">Traiderka<small>${bt ? 'Backtest' : 'Forex'}</small></div>${modeSw('desk')}${b.join('')}<div class="grow"></div>`;
     const fab = '<button class="fab" data-act="new-trade" aria-label="Add trade">+</button>';
-    $('#tabbar').innerHTML = bt ? b[0] + fab + modeSw('tabsw') + b[1] : b[0] + b[1] + fab + b[2] + `<button class="navb" data-act="more-menu" aria-haspopup="dialog">${ICON.prefs}<span>More</span></button>`;
+    $('#tabbar').innerHTML = bt ? b[0] + fab + b[1] : b[0] + b[1] + fab + b[2] + `<button class="navb" data-act="more-menu" aria-haspopup="dialog">${ICON.prefs}<span>More</span></button>`;
   }
   const PERIODS = [['all', 'All time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['quarter', 'This quarter'], ['year', 'This year'], ['custom', 'Custom']];
   function renderBar() {
-    if (S.route === 'bt') { $('#bar').innerHTML = `<span class="sp"></span><button class="btn primary desk" data-act="new-trade">Add trade</button>`; $('#bar').classList.remove('hide'); return; }
+    if (S.route === 'bt') { $('#bar').innerHTML = modeSw('mob-only') + `<span class="sp"></span><button class="btn primary desk" data-act="new-trade">Add trade</button>`; $('#bar').classList.remove('hide'); return; }
     const f = S.filters;
     const act = S.accounts.filter(a => !a.archived), arch = S.accounts.filter(a => a.archived);
     const o = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(l)}</option>`;
