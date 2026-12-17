@@ -220,6 +220,13 @@
       return typeof d.accountId === 'string' && d.accountId.length <= 80 && fin(d.amount) && d.amount !== 0 && Math.abs(d.amount) < 1e12 &&
         fin(d.time) && d.time >= 0 && d.time <= T_MAX && (d.note === undefined || (typeof d.note === 'string' && d.note.length <= 200));
     }
+    if (d.kind === 'topicimg') return typeof d.topicId === 'string' && d.topicId.length <= 80 && typeof d.data === 'string' && d.data.indexOf('data:image/jpeg;base64,') === 0 && d.data.length <= 800000 && /^[A-Za-z0-9+/=,:;a-z-]*$/.test(d.data) && optNum(d.createdAt, 0, T_MAX);
+    if (d.kind === 'topic') {
+      const ids = (v, n) => v === undefined || (Array.isArray(v) && v.length <= n && v.every(x => typeof x === 'string' && x.length <= 80));
+      return typeof d.title === 'string' && d.title.trim().length > 0 && d.title.length <= 120 && (d.desc === undefined || (typeof d.desc === 'string' && d.desc.length <= 5000)) &&
+        (d.entries === undefined || (Array.isArray(d.entries) && d.entries.length <= 500 && d.entries.every(e => e && typeof e.id === 'string' && e.id.length <= 80 && typeof e.text === 'string' && e.text.length <= 2000 && fin(e.t) && e.t >= 0 && e.t <= T_MAX))) &&
+        ids(d.setupIds, 50) && (d.pinned === undefined || typeof d.pinned === 'boolean') && (d.archived === undefined || typeof d.archived === 'boolean') && optNum(d.createdAt, 0, T_MAX) && optNum(d.updatedAt, 0, T_MAX);
+    }
     if (d.kind === 'resource') {
       return typeof d.title === 'string' && d.title.length > 0 && d.title.length <= 120 && typeof d.url === 'string' && d.url.length <= 500 && /^https:\/\/\S+$/i.test(d.url) &&
         (d.pinned === undefined || typeof d.pinned === 'boolean') && (d.archived === undefined || typeof d.archived === 'boolean') && optNum(d.createdAt, 0, T_MAX);
@@ -240,6 +247,7 @@
       if (d.status === 'closed' && !(fin(d.exit) && d.exit > 0 && d.exit < 1e9 && fin(d.exitTime) && d.exitTime >= d.entryTime && d.exitTime <= T_MAX)) return false;
       if (!optNum(d.commission, 0, 1e7) || !optNum(d.swap, -1e7, 1e7) || !optNum(d.netOverride, -1e9, 1e9) || !optNum(d.createdAt, 0, T_MAX)) return false;
       if (!optStr(d.setupId, 80) || !optStr(d.errorId, 80) || !optStr(d.assetId, 80)) return false;
+      if (d.topicIds !== undefined && !(Array.isArray(d.topicIds) && d.topicIds.length <= 20 && d.topicIds.every(x => typeof x === 'string' && x.length <= 80))) return false;
       if (d.links !== undefined && d.links !== null) {
         if (typeof d.links !== 'object' || Array.isArray(d.links)) return false;
         for (const k of Object.keys(d.links)) if (!optStr(d.links[k], 500)) return false;

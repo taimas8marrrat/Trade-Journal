@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New Notes screen: topics with a description and a feed of short dated entries, optional photos, pin, archive, search and delete with undo.
+- Topics can be linked to setups, and trades can be tagged with topics in the trade form (under More). Topics linked to the chosen setup are suggested in the form.
+
 ## 1.0.0 - 2026-12-14
 
 First public release as an installable app (PWA).

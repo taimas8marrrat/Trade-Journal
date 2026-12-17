@@ -57,6 +57,7 @@
       img.src = url;
     });
   }
+  TJ.toJpeg = toJpeg;
   function viewImg(d) {
     TJ.modal(`<div class="mh"><h2>Example</h2><button class="btn ghost sm" data-act="close-modal">Close</button></div><img class="bigimg" src="${esc(d.data)}" alt="Setup example">`, { wide: true });
   }

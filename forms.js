@@ -154,10 +154,11 @@
         <div class="field c3"><label for="tf-risk">Risk, % of account</label><input id="tf-risk" class="num" inputmode="decimal" autocomplete="off" value="${esc(riskInit)}"></div>
         <div class="field c3"><div class="lb">Lot</div><div class="lotv num" id="tf-lotline">—</div></div>
         <div class="prev full" id="tf-prev"></div><div class="full" id="tf-prop"></div>
-        <details class="more full"${closedEdit ? ' open' : ''}><summary>More: lot, time, setup, chart links</summary><div class="form f6" style="margin-top:12px">
+        <details class="more full"${closedEdit ? ' open' : ''}><summary>More: lot, time, setup, notes, chart links</summary><div class="form f6" style="margin-top:12px">
         <div class="field c3"><label for="tf-lot">Lot (manual)</label><input id="tf-lot" class="num" inputmode="decimal" autocomplete="off" value="${editing ? esc(init.lot) : ''}"></div>
         <div class="field c3"><label for="tf-time">Entry time</label><input id="tf-time" type="datetime-local" value="${C.toInput(init.entryTime, off())}"></div>
         <div class="field full"><label for="tf-setup">Setup</label><select id="tf-setup"></select><span class="hint" id="tf-setupnote" style="white-space:pre-wrap"></span></div>
+        <div class="field full"><label for="tf-topic">Notes</label><div class="chips" id="tf-topics"></div><select id="tf-topic"></select><span class="hint" id="tf-topichint"></span></div>
         <div class="field c3"><label for="tf-l1">Chart 1h</label><input id="tf-l1" type="url" inputmode="url" placeholder="https://" value="${esc(L.h1 || '')}"></div>
         <div class="field c3"><label for="tf-l2">Chart 15m</label><input id="tf-l2" type="url" inputmode="url" placeholder="https://" value="${esc(L.m15 || '')}"></div>
         <div class="field full"><label for="tf-l3">Chart 5m / 3m</label><input id="tf-l3" type="url" inputmode="url" placeholder="https://" value="${esc(L.m5 || '')}"></div>
@@ -178,10 +179,22 @@
       f('tf-setup').innerHTML = opt('', 'No setup', !cur) + S.settings.setups.filter(s => !s.archived || s.id === cur).map(s => opt(s.id, s.name, s.id === cur)).join('');
       setupNote();
     }
+    let topicIds = (init.topicIds || []).filter(id => TJ.topicName(id));
+    function drawTopics() {
+      const all = TJ.activeTopics(), sid = f('tf-setup').value;
+      f('tf-topics').innerHTML = topicIds.map(id => `<span class="chip on"><a href="#" class="lnk" data-act="topic-open" data-id="${esc(id)}">${esc(TJ.topicName(id))}</a><button type="button" class="x" data-tf-untopic="${esc(id)}" aria-label="Remove ${esc(TJ.topicName(id))}">×</button></span>`).join('');
+      const rest = all.filter(t => topicIds.indexOf(t.id) < 0);
+      f('tf-topic').innerHTML = opt('', rest.length ? 'Add a note topic...' : all.length ? 'All topics added' : 'No topics yet. Create them on the Notes screen.', true) + rest.map(t => opt(t.id, t.title, false)).join('');
+      f('tf-topic').disabled = !rest.length || topicIds.length >= 20;
+      const sug = sid ? rest.filter(t => (t.setupIds || []).indexOf(sid) >= 0) : [];
+      f('tf-topichint').innerHTML = sug.length ? 'For this setup: ' + sug.map(t => `<button type="button" class="chip" data-tf-topic="${esc(t.id)}">+ ${esc(t.title)}</button>`).join(' ') : '';
+    }
+    const addTopic = id => { if (id && topicIds.indexOf(id) < 0 && topicIds.length < 20) { topicIds.push(id); m.dirty = true; } drawTopics(); };
     function setupNote() {
       const su = S.settings.setups.find(s => s.id === f('tf-setup').value), el = f('tf-setupnote');
       const has = su && ((su.notes && su.notes.trim()) || (su.links && su.links.length) || (S.setupImgs && (S.setupImgs.get(su.id) || []).length));
       el.innerHTML = has ? `${su.notes ? esc(su.notes.length > 140 ? su.notes.slice(0, 140) + '...' : su.notes) + ' ' : ''}<a href="#" class="lnk" data-act="setup-guide" data-id="${esc(su.id)}">Open guide</a>` : '';
+      if (f('tf-topics')) drawTopics();
     }
     function read() {
       const lk = id => f(id).value.trim();
@@ -247,6 +260,12 @@
       syncLot(); preview();
     });
     f('tf-setup').addEventListener('change', setupNote);
+    f('tf-topic').addEventListener('change', e => { e.stopPropagation(); addTopic(e.target.value); });
+    m.el.addEventListener('click', e => {
+      const a = e.target.closest('[data-tf-topic]'), x = e.target.closest('[data-tf-untopic]');
+      if (a) addTopic(a.dataset.tfTopic);
+      else if (x) { topicIds = topicIds.filter(id => id !== x.dataset.tfUntopic); m.dirty = true; drawTopics(); }
+    });
     m.el.addEventListener('change', e => {
       if (e.target.id === 'tf-acc') {
         accId = e.target.value; fillAssets();
@@ -285,7 +304,7 @@
       const doc = Object.assign({}, editing || {}, {
         kind: 'trade', id: editing ? editing.id : TJ.uid8('t_'), accountId: r.accId, assetId: pd.asset.id, symbol: pd.asset.symbol,
         dir: r.dir, entry: r.entry, sl: r.sl, tp: r.tp, lot: r.lot, pipSize: pd.ps, pipValue: pd.pv, entryTime: r.entryTime,
-        setupId: r.setupId, links: r.links, status: editing ? editing.status : 'open', createdAt: editing ? editing.createdAt : Date.now()
+        setupId: r.setupId, topicIds: topicIds.slice(0, 20), links: r.links, status: editing ? editing.status : 'open', createdAt: editing ? editing.createdAt : Date.now()
       });
       if (cd) Object.assign(doc, cd);
       if (await saveIn(m, doc)) toast(editing ? 'Trade updated' : 'Trade opened');
@@ -337,7 +356,7 @@
       <div class="td-sub mut">${esc(acc.name || '')}${t.setupId ? ' · ' + esc(TJ.setupName(t.setupId)) : ''}</div>
       <div class="td-stats">${stats}</div>
       <div class="td-levels">${cell('Entry', px(t.entry))}${cell('Stop loss', px(t.sl), 'sl')}${cell('Take profit', px(t.tp), 'tp')}${cell('Exit', closed ? px(t.exit) : '—')}</div>
-      <div class="td-kv">${kv('Opened', esc(TJ.fdt(t.entryTime)))}${closed ? kv('Closed', esc(TJ.fdt(t.exitTime)) + ' · ' + TJ.fdur(t.exitTime - t.entryTime)) : ''}${kv('Lot', t.lot)}${closed ? kv('Risk', `${money(x.risk, cur, false)}${x.riskPct == null ? '' : ' (' + x.riskPct.toFixed(2) + '%)'}`) + kv('RR plan', x.rrPlan == null ? '—' : x.rrPlan.toFixed(2)) : ''}${kv('Session', esc(C.sessionOf(t.entryTime, S.settings)))}${closed ? kv('Error', esc(TJ.errorName(t.errorId))) : ''}${moves}${kv('Charts', TJ.links(t))}</div>
+      <div class="td-kv">${kv('Opened', esc(TJ.fdt(t.entryTime)))}${closed ? kv('Closed', esc(TJ.fdt(t.exitTime)) + ' · ' + TJ.fdur(t.exitTime - t.entryTime)) : ''}${kv('Lot', t.lot)}${closed ? kv('Risk', `${money(x.risk, cur, false)}${x.riskPct == null ? '' : ' (' + x.riskPct.toFixed(2) + '%)'}`) + kv('RR plan', x.rrPlan == null ? '—' : x.rrPlan.toFixed(2)) : ''}${kv('Session', esc(C.sessionOf(t.entryTime, S.settings)))}${closed ? kv('Error', esc(TJ.errorName(t.errorId))) : ''}${moves}${kv('Charts', TJ.links(t))}${(t.topicIds || []).filter(TJ.topicName).length ? kv('Notes', t.topicIds.filter(TJ.topicName).map(id => `<a href="#" class="lnk" data-act="topic-open" data-id="${esc(id)}">${esc(TJ.topicName(id))}</a>`).join(', ')) : ''}</div>
       <details class="more"><summary>Contract and costs</summary><div class="td-kv" style="margin-top:6px">${kv('Pip size', px(t.pipSize))}${kv('Value of 1 pip, 1 lot', money(t.pipValue, cur, false))}${closed ? kv('Pips', x.pips == null ? '—' : x.pips.toFixed(1)) + kv('Gross', money(x.gross, cur)) + kv('Commission', money(-(t.commission || 0), cur)) + kv('Swap', money(-(t.swap || 0), cur)) + (t.netOverride != null ? kv('Net', 'set by hand') : '') : ''}</div></details>
       <div class="mf"><button class="btn danger" data-act="del-trade" data-id="${esc(t.id)}">Delete</button><span class="grow"></span><button class="btn" data-act="edit-trade" data-id="${esc(t.id)}">Edit</button><button class="btn" data-act="share-img" data-id="${esc(t.id)}">Share image</button>${closed ? '' : `<button class="btn" data-act="move-sl" data-id="${esc(t.id)}">Move stop</button><button class="btn primary" data-act="close-trade" data-id="${esc(t.id)}">Close trade</button>`}</div>`, { wide: true });
   };
