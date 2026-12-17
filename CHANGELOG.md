@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Intro presentation on first launch and after "Delete all data": Traiderka vs Excel and Notion, benefits, honest limits, tagline "Trade the plan. Track the truth."
+- Theme picker with live previews (dashboard, trade form, analytics), then a guided tour of the main buttons on desktop and phone. Replay it in Settings > General.
+- New look for the whole app: Inter font (bundled, works offline), deeper dark theme, faint grid, rounded cards, bolder numbers, pill buttons.
+
 ## 1.0.0 - 2026-12-14
 
 First public release as an installable app (PWA).

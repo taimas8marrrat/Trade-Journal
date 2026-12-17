@@ -613,6 +613,7 @@
     let body = '';
     if (tab === 'general') {
       body = `<div class="pset"><div class="prow"><div><b>Theme</b><div class="hint">Light, dark, or the same as your device.</div></div>${seg([['light', 'Light'], ['dark', 'Dark'], ['auto', 'Device']], s.theme, 'theme')}</div>
+        <div class="prow"><div><b>Intro and tour</b><div class="hint">Watch the welcome presentation and the button tour again.</div></div><button class="btn" data-act="replay-intro">Replay</button></div>
         <div class="prow"><div><b>Setups</b><div class="hint">Notes, links and example photos of your ideal setups.</div></div><button class="btn" data-act="nav" data-r="setups">Open</button></div>
         <div class="prow"><div><b>Resources</b><div class="hint">Your saved links.</div></div><button class="btn" data-act="nav" data-r="resources">Open</button></div>
         <div class="prow"><div><b>Your time zone</b><div class="hint">Hours from UTC, for example 5 for Kazakhstan. Times in the journal and the day rules follow it.</div></div>${num('p-tz', 'tzOffset', s.tzOffset, { step: 0.5 })}</div>
@@ -725,7 +726,7 @@
     if (!TJ.loadedGuard()) return;
     if (!(await TJ.confirm({ title: 'Delete all data?', text: 'Every account, trade, setup, resource, backtest and setting in this browser will be deleted. Export a backup first.', ok: 'Continue', danger: true }))) return;
     if (!(await TJ.confirm({ title: 'Are you sure?', text: 'This cannot be undone.', ok: 'Delete everything', danger: true }))) return;
-    try { await S.db.clearAll(); location.reload(); }
+    try { await S.db.clearAll(); if (window.TJIntro) window.TJIntro.reset(); location.reload(); }
     catch (e) { toast('Could not delete the data. The browser storage may be blocked.'); }
   };
   A['purge-bad'] = async () => {
