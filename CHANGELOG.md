@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Prop accounts: Correct balance. The difference is saved in the account history and counts in the balance, profit target and daily and total drawdown.
+- Broker accounts: corrections have a type (deposit, withdrawal, fee, balance fix) and show in the account history.
+- Risk limit per account ("Risk limit per trade, %"). New trades start with it. Trades above it are never blocked: the trade form shows a yellow warning above the limit and a red one above 1.5x the limit, and also warns at 2x your average risk of the previous trades.
+- Journal and trade card: "Risk up" (yellow) and "High risk" (red) badges.
+
 ## 1.0.0 - 2026-12-14
 
 First public release as an installable app (PWA).
