@@ -29,4 +29,5 @@
     S.db = null; S.loaded = true;
   }
   TJ.render();
+  if (window.TJIntro) window.TJIntro.maybeStart();
 })();
