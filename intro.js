@@ -166,6 +166,7 @@
     ['#nav [data-r=journal]', 'Journal', 'Every trade, with notes and screenshots.'],
     ['#nav [data-r=accounts]', 'Accounts', 'Prop and broker limits in one place.'],
     ['#nav [data-r=setups]', 'Setups', 'Your ideal setups, with rules and photos.'],
+    ['#nav [data-r=notes]', 'Notes', 'Topics with your rules and lessons.'],
     ['#nav [data-r=prefs]', 'Settings', 'Theme, risk and backups. Export often.']
   ];
   const STEPS_PHONE = [
@@ -175,7 +176,7 @@
     [['#f-acc', '#f-period', '#bar [data-act=toggle-more]'], 'Filters', 'Account and period. All numbers follow.'],
     ['#tabbar [data-r=analytics]', 'Analytics', 'Win rate, expectancy, best sessions.'],
     ['#tabbar [data-r=journal]', 'Journal', 'Every trade, with notes and screenshots.'],
-    ['#tabbar [data-act=more-menu]', 'More', 'Accounts, Setups and Resources live here.'],
+    ['#tabbar [data-act=more-menu]', 'More', 'Accounts, Setups, Notes and Resources.'],
     ['#bar [data-r=prefs]', 'Settings', 'Theme, risk and backups. Export often.']
   ];
   let tour = null;
