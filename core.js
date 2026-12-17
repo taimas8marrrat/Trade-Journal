@@ -161,6 +161,7 @@
   const fin = v => typeof v === 'number' && isFinite(v);
   const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
   const CURRENCIES = ['USD', 'EUR', 'GBP'];
+  const ADJ_TYPES = ['deposit', 'withdrawal', 'fee', 'fix'];
   const HERO_OPTS = ['today', 'limit', 'streak', 'drawdown', 'wr20', 'week'];
   const TH_PRESETS = {
     relaxed: { exp: { ok: 0, warn: -0.1 }, riskCv: { ok: 0.4, warn: 0.8 }, ddR: { ok: 5, warn: 10 }, lossStreak: { ok: 3, warn: 6 }, noErr: { ok: 70, warn: 50 }, winWeeks: { ok: 50, warn: 30 }, wrMargin: { ok: 2, warn: -3 } },
@@ -185,7 +186,7 @@
         (d.type === 'prop' || d.type === 'broker') && (d.currency === undefined || CURRENCIES.indexOf(d.currency) >= 0) &&
         (d.type !== 'prop' || (fin(d.dailyPct) && d.dailyPct > 0 && d.dailyPct <= 100 && fin(d.totalPct) && d.totalPct > 0 && d.totalPct <= 100)) &&
         (d.resetTz === undefined || RESET_TZS.indexOf(d.resetTz) >= 0) && optNum(d.createdAt, 0, T_MAX) &&
-        optNum(d.payoutPct, 0.01, 100) && (d.limUnit === undefined || d.limUnit === 'pct' || d.limUnit === 'money');
+        optNum(d.payoutPct, 0.01, 100) && (d.limUnit === undefined || d.limUnit === 'pct' || d.limUnit === 'money') && optNum(d.riskPct, 0.01, 100);
     }
     if (d.kind === 'btest') {
       const ds = v => v === undefined || v === '' || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v));
@@ -218,7 +219,8 @@
     }
     if (d.kind === 'adjust') {
       return typeof d.accountId === 'string' && d.accountId.length <= 80 && fin(d.amount) && d.amount !== 0 && Math.abs(d.amount) < 1e12 &&
-        fin(d.time) && d.time >= 0 && d.time <= T_MAX && (d.note === undefined || (typeof d.note === 'string' && d.note.length <= 200));
+        fin(d.time) && d.time >= 0 && d.time <= T_MAX && (d.note === undefined || (typeof d.note === 'string' && d.note.length <= 200)) &&
+        (d.type === undefined || ADJ_TYPES.indexOf(d.type) >= 0);
     }
     if (d.kind === 'topicimg') return typeof d.topicId === 'string' && d.topicId.length <= 80 && typeof d.data === 'string' && d.data.indexOf('data:image/jpeg;base64,') === 0 && d.data.length <= 800000 && /^[A-Za-z0-9+/=,:;a-z-]*$/.test(d.data) && optNum(d.createdAt, 0, T_MAX);
     if (d.kind === 'topic') {
@@ -512,17 +514,37 @@
 
   /* ---------- prop control ---------- */
   function lvl(pct, S) { return pct >= 100 ? 'breach' : pct >= S.warn2 ? 'danger' : pct >= S.warn1 ? 'warn' : 'ok'; }
-  function propState(acc, items, S, nowMs) {
+  /* Risk check against the account limit. Never blocks a trade, only grades it.
+     warn: above the limit; bad: above 1.5x the limit. vsAvg: 2x or more of the average of earlier trades (needs 3). */
+  const RISK_BAD = 1.5, RISK_AVG = 2, RISK_AVG_MIN = 3;
+  function riskCheck(riskPct, limit, prevPcts) {
+    const o = { lvl: 'ok', limit, ratio: null, avg: null, avgN: 0, avgRatio: null, overLimit: false, overAvg: false };
+    if (riskPct == null || !(riskPct > 0)) return o;
+    const rp = Math.round(riskPct * 100) / 100;
+    if (limit > 0) {
+      o.ratio = riskPct / limit;
+      if (rp > limit) { o.overLimit = true; o.lvl = rp > Math.round(limit * RISK_BAD * 100) / 100 ? 'bad' : 'warn'; }
+    }
+    const prev = (prevPcts || []).filter(v => v > 0);
+    if (prev.length >= RISK_AVG_MIN) {
+      o.avg = mean(prev); o.avgN = prev.length; o.avgRatio = riskPct / o.avg;
+      if (o.avgRatio >= RISK_AVG) { o.overAvg = true; if (o.lvl === 'ok') o.lvl = 'warn'; }
+    }
+    return o;
+  }
+
+  function propState(acc, items, S, nowMs, adjs) {
+    adjs = (adjs || []).filter(j => fin(j.amount) && fin(j.time)).slice().sort((p, q) => p.time - q.time);
     const tz = acc.resetTz || 'Europe/Berlin';
     const size = acc.size;
     const dLim = (size * acc.dailyPct) / 100, tLim = (size * acc.totalPct) / 100;
     const target = (size * (acc.payoutPct || 2)) / 100;
     const done = items.filter(x => x.t.status === 'closed' && x.c.net != null && x.t.exitTime != null).sort(byExit);
     const open = items.filter(x => x.t.status === 'open');
-    const pnl = sum(done.map(x => x.c.net));
+    const pnl = sum(done.map(x => x.c.net)) + sum(adjs.map(j => j.amount));
     const bal = size + pnl;
     const today = tzDayKey(nowMs, tz);
-    const dayNet = sum(done.filter(x => tzDayKey(x.t.exitTime, tz) === today).map(x => x.c.net));
+    const dayNet = sum(done.filter(x => tzDayKey(x.t.exitTime, tz) === today).map(x => x.c.net)) + sum(adjs.filter(j => tzDayKey(j.time, tz) === today).map(j => j.amount));
     const dLoss = Math.max(0, -dayNet), tLoss = Math.max(0, size - bal);
     const dPct = dLim > 0 ? (dLoss / dLim) * 100 : 0, tPct = tLim > 0 ? (tLoss / tLim) * 100 : 0;
     const dLeft = dLim - dLoss, tLeft = tLim - tLoss;
@@ -535,13 +557,14 @@
     // history replay
     const events = [];
     let b = size, curDay = null, dayAcc = 0, dayFlag = false, totalFlag = false, goalFlag = false;
-    for (const x of done) {
-      const k = tzDayKey(x.t.exitTime, tz);
+    const flow = done.map(x => ({ time: x.t.exitTime, v: x.c.net })).concat(adjs.map(j => ({ time: j.time, v: j.amount }))).sort((p, q) => p.time - q.time);
+    for (const e of flow) {
+      const k = tzDayKey(e.time, tz);
       if (k !== curDay) { curDay = k; dayAcc = 0; dayFlag = false; }
-      dayAcc += x.c.net; b += x.c.net;
-      if (!dayFlag && dLim > 0 && dayAcc <= -dLim) { dayFlag = true; events.push({ type: 'daily', time: x.t.exitTime, value: dayAcc }); }
-      if (!totalFlag && tLim > 0 && size - b >= tLim) { totalFlag = true; events.push({ type: 'total', time: x.t.exitTime, value: b - size }); }
-      if (!goalFlag && b - size >= target) { goalFlag = true; events.push({ type: 'goal', time: x.t.exitTime, value: b - size }); }
+      dayAcc += e.v; b += e.v;
+      if (!dayFlag && dLim > 0 && dayAcc <= -dLim) { dayFlag = true; events.push({ type: 'daily', time: e.time, value: dayAcc }); }
+      if (!totalFlag && tLim > 0 && size - b >= tLim) { totalFlag = true; events.push({ type: 'total', time: e.time, value: b - size }); }
+      if (!goalFlag && b - size >= target) { goalFlag = true; events.push({ type: 'goal', time: e.time, value: b - size }); }
     }
     return {
       size, bal, pnl, dLim, tLim, target,
@@ -682,7 +705,7 @@
   const api = {
     num, sum, mean, std, localParts, toInput, fromInput, dayKeyLocal, weekKey, parseDate, tzParts, zonedToUtc, tzDayKey, swapNights, validateDoc, offsetMin, nextDst, thPreset, thName, btStats, btR, CURRENCIES,
     DEFAULT_SETTINGS, mergeSettings, sessionOf, periodRange, calcTrade, byExit, isDone, curve, ddInfo, streaks, winWeeks,
-    stability, propState, lvl,
+    stability, propState, lvl, riskCheck, ADJ_TYPES,
     val, rv, summary, groupBy, periodTable, histogram, errorCost, rrRealized, durations, afterLosses, overtrading, hourStats, heat, buildCards
   };
   root.TJCore = api;

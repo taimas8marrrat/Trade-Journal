@@ -141,7 +141,8 @@
     const L = init.links || {};
     const closedEdit = editing && editing.status === 'closed';
     const riskOf = t0 => { const c0 = t0 ? C.calcTrade(t0, S.accMap.get(t0.accountId)) : null; return c0 && c0.riskPct != null ? String(Math.round(c0.riskPct * 100) / 100) : ''; };
-    const riskInit = editing ? riskOf(editing) : String(S.settings.defaultRisk);
+    const riskInit = editing ? riskOf(editing) : String(TJ.riskLimit(S.accMap.get(accId)));
+    let riskTouched = !!editing;
     const html = `<div class="mh"><h2>${editing ? 'Edit trade' : 'New trade'}</h2><button class="btn ghost sm" data-act="close-modal">Cancel</button></div>
       <div class="form f6">
         ${editing ? '' : TJ.dayRules().map(m => `<div class="banner bad full">${esc(m)}</div>`).join('')}
@@ -153,7 +154,7 @@
         <div class="field c2"><label for="tf-tp">Take profit</label><input id="tf-tp" class="num" inputmode="decimal" autocomplete="off" value="${editing && init.tp != null ? esc(px(init.tp)) : ''}"></div>
         <div class="field c3"><label for="tf-risk">Risk, % of account</label><input id="tf-risk" class="num" inputmode="decimal" autocomplete="off" value="${esc(riskInit)}"></div>
         <div class="field c3"><div class="lb">Lot</div><div class="lotv num" id="tf-lotline">—</div></div>
-        <div class="prev full" id="tf-prev"></div><div class="full" id="tf-prop"></div>
+        <div class="prev full" id="tf-prev"></div><div class="full" id="tf-rk" aria-live="polite"></div><div class="full" id="tf-prop"></div>
         <details class="more full"${closedEdit ? ' open' : ''}><summary>More: lot, time, setup, notes, chart links</summary><div class="form f6" style="margin-top:12px">
         <div class="field c3"><label for="tf-lot">Lot (manual)</label><input id="tf-lot" class="num" inputmode="decimal" autocomplete="off" value="${editing ? esc(init.lot) : ''}"></div>
         <div class="field c3"><label for="tf-time">Entry time</label><input id="tf-time" type="datetime-local" value="${C.toInput(init.entryTime, off())}"></div>
@@ -215,14 +216,17 @@
       return { dir: r.dir, entry: r.entry, sl: r.sl, tp: r.tp, lot: r.lot, entryTime: r.entryTime, pipSize: pd.ps, pipValue: pd.pv, asset: pd.asset, acc: S.accMap.get(r.accId) };
     }
     function preview() {
-      const c = ctx(), pv = f('tf-prev'), pp = f('tf-prop');
-      pp.innerHTML = '';
+      const c = ctx(), pv = f('tf-prev'), pp = f('tf-prop'), rkEl = f('tf-rk');
+      pp.innerHTML = ''; rkEl.innerHTML = '';
       if (c.entry == null || c.sl == null || !c.lot || !c.pipSize) { pv.innerHTML = '<span class="mut">Fill the entry and stop loss to see the lot and the risk.</span>'; return; }
       const x = C.calcTrade({ dir: c.dir, entry: c.entry, sl: c.sl, tp: c.tp, lot: c.lot, pipSize: c.pipSize, pipValue: c.pipValue, status: 'open' }, c.acc), cur = (c.acc && c.acc.currency) || 'USD';
-      pv.innerHTML = `<div><span>Risk</span><b class="num">${money(x.risk, cur, false)}</b></div><div><span>% of account</span><b class="num">${x.riskPct == null ? '—' : x.riskPct.toFixed(2) + '%'}</b></div><div><span>Stop distance</span><b class="num">${x.slPips.toFixed(1)} pips</b></div><div><span>RR plan</span><b class="num">${x.rrPlan == null ? '—' : x.rrPlan.toFixed(2)}</b></div>`;
+      const rk = c.acc ? C.riskCheck(x.riskPct, TJ.riskLimit(c.acc), TJ.prevRiskPcts(c.acc.id, c.entryTime == null ? Date.now() : c.entryTime, editing && editing.id)) : null;
+      const rkc = rk && rk.lvl !== 'ok' ? ' ' + rk.lvl : '';
+      pv.innerHTML = `<div><span>Risk</span><b class="num${rkc}">${money(x.risk, cur, false)}</b></div><div><span>% of account</span><b class="num${rkc}">${x.riskPct == null ? '—' : x.riskPct.toFixed(2) + '%'}</b></div><div><span>Stop distance</span><b class="num">${x.slPips.toFixed(1)} pips</b></div><div><span>RR plan</span><b class="num">${x.rrPlan == null ? '—' : x.rrPlan.toFixed(2)}</b></div>`;
+      if (rk && rk.lvl !== 'ok') rkEl.innerHTML = `<div class="banner${rk.lvl === 'bad' ? ' bad' : ''}" style="margin-bottom:6px"><b>${rk.lvl === 'bad' ? 'High risk.' : 'Risk is above your limit.'}</b> ${esc(TJ.riskText(rk, x.riskPct))} You can still open the trade.</div>`;
       if (c.acc && c.acc.type === 'prop' && x.risk > 0) {
         const items = TJ.itemsFor(c.acc.id).filter(i => !editing || i.t.id !== editing.id);
-        const ps = C.propState(c.acc, items, S.settings, Date.now());
+        const ps = C.propState(c.acc, items, S.settings, Date.now(), TJ.adjsFor(c.acc.id));
         const total = x.risk + (editing && editing.status === 'open' ? 0 : ps.openRisk);
         const msgs = [];
         if (total > ps.dLeft) msgs.push(`A stop-out together with open trades (${money(total, cur, false)}) would breach the daily limit. ${money(Math.max(0, ps.dLeft), cur, false)} is left today.`);
@@ -256,7 +260,7 @@
     m.el.addEventListener('input', e => {
       m.dirty = true;
       if (e.target.id === 'tf-lot') { lotDirty = true; riskFromLot(); }
-      else if (e.target.id === 'tf-risk') lotDirty = false;
+      else if (e.target.id === 'tf-risk') { lotDirty = false; riskTouched = true; }
       syncLot(); preview();
     });
     f('tf-setup').addEventListener('change', setupNote);
@@ -271,6 +275,7 @@
         accId = e.target.value; fillAssets();
         if (!findAsset(accId, f('tf-asset').value)) f('tf-asset').value = !editing ? (lastTrade(accId) || {}).symbol || '' : '';
         if (!editing) { const lt = lastTrade(accId); if (lt) f('tf-setup').value = lt.setupId || ''; }
+        if (!riskTouched && !lotDirty) f('tf-risk').value = String(TJ.riskLimit(S.accMap.get(accId)));
       }
       syncLot(); preview(); if (closeApi) closeApi.refresh();
     });
@@ -351,12 +356,14 @@
     const stats = closed
       ? stat('Result', money(x.net, cur), TJ.sgn(x.net)) + stat('R', rf(x.R), TJ.sgn(x.R)) + stat('RR', x.rrFact == null ? '—' : x.rrFact.toFixed(2))
       : stat('Risk', money(x.risk, cur, false)) + stat('Risk %', x.riskPct == null ? '—' : x.riskPct.toFixed(2) + '%') + stat('RR plan', x.rrPlan == null ? '—' : x.rrPlan.toFixed(2));
+    const gx = S.all.find(i => i.t.id === t.id), rkT = gx ? TJ.riskText(gx.rk, gx.c.riskPct) : '';
+    const rkRow = rkT ? kv('Risk check', `<span class="pill ${gx.rk.lvl}">${gx.rk.lvl === 'bad' ? 'High risk' : 'Risk up'}</span> ${esc(rkT)}`) : '';
     const moves = (t.slMoves && t.slMoves.length) ? kv('Stop moved', '<span class="pill bad">Possible error</span> ' + t.slMoves.map(m => `${px(m.from)} to ${px(m.to)}`).join(', ')) : '';
     TJ.modal(`<div class="mh"><h2>${esc(t.symbol)} <span class="pill ${t.dir === 'long' ? 'ok' : 'bad'}">${t.dir === 'long' ? 'Long' : 'Short'}</span>${closed ? '' : ' <span class="pill acc">Open</span>'}</h2><button class="btn ghost sm" data-act="close-modal">Close</button></div>
       <div class="td-sub mut">${esc(acc.name || '')}${t.setupId ? ' · ' + esc(TJ.setupName(t.setupId)) : ''}</div>
       <div class="td-stats">${stats}</div>
       <div class="td-levels">${cell('Entry', px(t.entry))}${cell('Stop loss', px(t.sl), 'sl')}${cell('Take profit', px(t.tp), 'tp')}${cell('Exit', closed ? px(t.exit) : '—')}</div>
-      <div class="td-kv">${kv('Opened', esc(TJ.fdt(t.entryTime)))}${closed ? kv('Closed', esc(TJ.fdt(t.exitTime)) + ' · ' + TJ.fdur(t.exitTime - t.entryTime)) : ''}${kv('Lot', t.lot)}${closed ? kv('Risk', `${money(x.risk, cur, false)}${x.riskPct == null ? '' : ' (' + x.riskPct.toFixed(2) + '%)'}`) + kv('RR plan', x.rrPlan == null ? '—' : x.rrPlan.toFixed(2)) : ''}${kv('Session', esc(C.sessionOf(t.entryTime, S.settings)))}${closed ? kv('Error', esc(TJ.errorName(t.errorId))) : ''}${moves}${kv('Charts', TJ.links(t))}${(t.topicIds || []).filter(TJ.topicName).length ? kv('Notes', t.topicIds.filter(TJ.topicName).map(id => `<a href="#" class="lnk" data-act="topic-open" data-id="${esc(id)}">${esc(TJ.topicName(id))}</a>`).join(', ')) : ''}</div>
+      <div class="td-kv">${kv('Opened', esc(TJ.fdt(t.entryTime)))}${closed ? kv('Closed', esc(TJ.fdt(t.exitTime)) + ' · ' + TJ.fdur(t.exitTime - t.entryTime)) : ''}${kv('Lot', t.lot)}${closed ? kv('Risk', `${money(x.risk, cur, false)}${x.riskPct == null ? '' : ' (' + x.riskPct.toFixed(2) + '%)'}`) + kv('RR plan', x.rrPlan == null ? '—' : x.rrPlan.toFixed(2)) : ''}${rkRow}${kv('Session', esc(C.sessionOf(t.entryTime, S.settings)))}${closed ? kv('Error', esc(TJ.errorName(t.errorId))) : ''}${moves}${kv('Charts', TJ.links(t))}${(t.topicIds || []).filter(TJ.topicName).length ? kv('Notes', t.topicIds.filter(TJ.topicName).map(id => `<a href="#" class="lnk" data-act="topic-open" data-id="${esc(id)}">${esc(TJ.topicName(id))}</a>`).join(', ')) : ''}</div>
       <details class="more"><summary>Contract and costs</summary><div class="td-kv" style="margin-top:6px">${kv('Pip size', px(t.pipSize))}${kv('Value of 1 pip, 1 lot', money(t.pipValue, cur, false))}${closed ? kv('Pips', x.pips == null ? '—' : x.pips.toFixed(1)) + kv('Gross', money(x.gross, cur)) + kv('Commission', money(-(t.commission || 0), cur)) + kv('Swap', money(-(t.swap || 0), cur)) + (t.netOverride != null ? kv('Net', 'set by hand') : '') : ''}</div></details>
       <div class="mf"><button class="btn danger" data-act="del-trade" data-id="${esc(t.id)}">Delete</button><span class="grow"></span><button class="btn" data-act="edit-trade" data-id="${esc(t.id)}">Edit</button><button class="btn" data-act="share-img" data-id="${esc(t.id)}">Share image</button>${closed ? '' : `<button class="btn" data-act="move-sl" data-id="${esc(t.id)}">Move stop</button><button class="btn primary" data-act="close-trade" data-id="${esc(t.id)}">Close trade</button>`}</div>`, { wide: true });
   };
@@ -424,6 +431,7 @@
       <div class="form">
         <div class="field"><label for="ac-name">Name</label><input id="ac-name" value="${esc(a.name)}" maxlength="120" autocomplete="off"></div>
         <div class="field"><label for="ac-size">Account size</label><input id="ac-size" class="num" inputmode="decimal" value="${esc(a.size)}" autocomplete="off">${editing && hasTrades ? '<span class="hint">Changing the size recalculates risk % and limits for all trades.</span>' : ''}</div>
+        <div class="field"><label for="ac-risk">Risk limit per trade, %</label><input id="ac-risk" class="num" inputmode="decimal" value="${esc(a.riskPct > 0 ? a.riskPct : '')}" placeholder="${esc(S.settings.defaultRisk)}" autocomplete="off"><span class="hint">New trades start with it. Trades above it are marked yellow or red, never blocked. Empty uses the default from Settings.</span></div>
         <div class="field"><label for="ac-cur">Currency</label><select id="ac-cur"${hasTrades ? ' disabled' : ''}>${['USD', 'EUR', 'GBP'].map(c => opt(c, c, c === (a.currency || 'USD'))).join('')}</select></div>
         ${prop ? `<div class="field full"><div class="lb">Enter limits and target in</div><div class="seg" id="ac-unit" role="group" aria-label="Unit"><button type="button" data-u="pct" aria-pressed="${unit0 === 'pct'}">Percent</button><button type="button" data-u="money" aria-pressed="${unit0 === 'money'}">Money</button></div></div>
         <div class="field"><label for="ac-day">Daily drawdown limit</label><input id="ac-day" class="num" inputmode="decimal" value="${esc(show(a.dailyPct))}" autocomplete="off"><span class="hint" id="ac-day-h"></span></div>
@@ -472,6 +480,8 @@
       else if (S.accounts.some(x => x.name.toLowerCase() === name.toLowerCase() && (!editing || x.id !== editing.id))) errs.push('An account with this name already exists.');
       if (size == null || size <= 0) errs.push('Enter the account size, above zero. Type digits only, for example 100000.');
       else if (size >= 1e12) errs.push('The account size is too large (limit 1,000,000,000,000).');
+      const riskTxt = g('ac-risk').value.trim(), riskPct = riskTxt === '' ? null : n(riskTxt);
+      if (riskTxt !== '' && (riskPct == null || riskPct < 0.01 || riskPct > 100)) errs.push('Risk limit must be between 0.01 and 100 percent, or empty.');
       let day = null, tot = null, pay = null;
       if (prop) {
         day = toPct(n(g('ac-day').value)); tot = toPct(n(g('ac-tot').value)); pay = toPct(n(g('ac-pay').value));
@@ -483,48 +493,77 @@
       showErr(m, errs);
       if (errs.length) return;
       const doc = Object.assign({}, editing || {}, { kind: 'account', id: editing ? editing.id : TJ.uid8('a_'), type, name, size, currency: g('ac-cur').value, archived: editing ? !!editing.archived : false, createdAt: editing ? editing.createdAt : Date.now() });
+      if (riskPct != null) doc.riskPct = riskPct; else delete doc.riskPct;
       if (prop) Object.assign(doc, { dailyPct: day, totalPct: tot, payoutPct: pay, limUnit: unit, resetTz: g('ac-tz').value });
       if ((await saveIn(m, doc)) && !editing) { toast('Account created. Add the assets you trade.'); TJ.assetsEditor(doc.id, true); }
     });
   };
-  /* Balance correction (broker): the difference between the real balance and the journal becomes one logged entry. */
+  /* Balance correction. Broker: deposit, withdrawal, fee, or a fix to the real balance. Prop: a fix to the real balance only.
+     Each entry is saved in the account history and counted in the balance (and in prop drawdown). */
+  const ADJ_LABEL = { deposit: 'Deposit', withdrawal: 'Withdrawal', fee: 'Fee', fix: 'Balance fix' };
+  TJ.adjLabel = j => ADJ_LABEL[j.type] || 'Balance fix';
   A['adj-open'] = el => {
     const a = S.accMap.get(el.dataset.id);
-    if (!a || a.type !== 'broker') return;
+    if (!a) return;
     if (!TJ.loadedGuard()) return;
-    const cur = a.currency || 'USD', done = TJ.itemsFor(a.id).filter(x => x.t.status === 'closed' && x.c.net != null);
+    const prop = a.type === 'prop', cur = a.currency || 'USD', done = TJ.itemsFor(a.id).filter(x => x.t.status === 'closed' && x.c.net != null);
     const calc = TJ.accBalance(a, done);
-    const hist = () => S.adjusts.filter(j => j.accountId === a.id).slice().reverse();
+    const hist = () => TJ.adjsFor(a.id).slice().reverse();
+    const types = prop ? ['fix'] : ['deposit', 'withdrawal', 'fee', 'fix'];
+    let type = prop ? 'fix' : 'deposit';
     const m = TJ.modal(`<div class="mh"><h2>Correct balance, ${esc(a.name)}</h2><button class="btn ghost sm" data-act="close-modal">Done</button></div>
-      <div class="hint">Use it when the real balance differs from the journal: a deposit, a withdrawal, fees, or a trade you did not log. The difference is saved as one correction and drawn on the balance curve. Risk % still uses the account size.</div>
-      <div class="td-kv" style="margin:10px 0"><div><span class="k">Balance in the journal</span><span class="v num" id="aj-calc">${money(calc, cur, false)}</span></div></div>
-      <div class="form"><div class="field"><label for="aj-bal">Real balance now</label><input id="aj-bal" class="num" inputmode="decimal" autocomplete="off" value="${esc(String(Math.round(calc * 100) / 100))}"><span class="hint" id="aj-diff"></span></div>
-      <div class="field"><label for="aj-note">Note (optional)</label><input id="aj-note" maxlength="200" autocomplete="off" placeholder="Deposit, withdrawal, fees"></div>
+      <div class="hint">${prop ? 'Use it when the real balance at the prop firm differs from the journal, for example a trade you did not log or a fee. The difference is saved in the account history and counts in the balance, the profit target and the daily and total drawdown.' : 'Log money moving in or out of the account, or fix the balance to match the broker. Each entry is saved in the account history and drawn on the balance curve.'} Risk % still uses the account size.</div>
+      <div class="td-kv" style="margin:10px 0"><div><span class="k">Balance in the journal</span><span class="v num">${money(calc, cur, false)}</span></div></div>
+      <div class="form">
+      ${types.length > 1 ? `<div class="field full"><div class="lb">Type</div><div class="seg" id="aj-type" role="group" aria-label="Type">${types.map(t => `<button type="button" data-t="${t}" aria-pressed="${t === type}">${ADJ_LABEL[t]}</button>`).join('')}</div></div>` : ''}
+      <div class="field"><label for="aj-val" id="aj-lbl"></label><input id="aj-val" class="num" inputmode="decimal" autocomplete="off"><span class="hint" id="aj-diff"></span></div>
+      <div class="field"><label for="aj-note">Note (optional)</label><input id="aj-note" maxlength="200" autocomplete="off"></div>
       <div class="errbox full hide" id="f-err" role="alert"></div></div>
       <div id="aj-hist"></div>
-      <div class="mf"><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" id="aj-save">Save correction</button></div>`);
+      <div class="mf"><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" id="aj-save">Save</button></div>`);
     const g = id => m.el.querySelector('#' + id);
-    const diffOf = () => { const v = n(g('aj-bal').value); return v == null || v < 0 ? null : Math.round((v - calc) * 100) / 100; };
+    const r2 = v => Math.round(v * 100) / 100;
+    /* Signed amount to save, or null when the input is not valid. */
+    function amount() {
+      const v = n(g('aj-val').value);
+      if (v == null) return null;
+      if (type === 'fix') return v < 0 ? null : r2(v - calc);
+      if (!(v > 0)) return null;
+      return type === 'deposit' ? r2(v) : -r2(v);
+    }
+    function setType(t) {
+      type = t;
+      m.el.querySelectorAll('#aj-type [data-t]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.t === type)));
+      g('aj-lbl').textContent = type === 'fix' ? 'Real balance now' : type === 'deposit' ? 'Amount deposited' : type === 'withdrawal' ? 'Amount withdrawn' : 'Fee amount';
+      g('aj-val').value = type === 'fix' ? String(r2(calc)) : '';
+      g('aj-note').placeholder = type === 'fix' ? (prop ? 'Unlogged trade, fee' : 'Why the balance differs') : type === 'fee' ? 'Platform fee, data feed' : '';
+      showErr(m, []); hint();
+    }
     function drawHist() {
       const l = hist();
-      g('aj-hist').innerHTML = l.length ? `<h3 class="sh">Earlier corrections</h3><div class="list">${l.map(j => `<div class="item"><span class="num ${TJ.sgn(j.amount)}">${money(j.amount, cur)}</span><span class="mut" style="flex:1">${esc(TJ.fdt(j.time))}${j.note ? ' · ' + esc(j.note) : ''}</span><button class="btn sm danger" data-aj-del="${esc(j.id)}">Delete</button></div>`).join('')}</div>` : '';
+      g('aj-hist').innerHTML = l.length ? `<h3 class="sh">Account history</h3><div class="list">${l.map(j => `<div class="item"><span class="pill">${esc(TJ.adjLabel(j))}</span><span class="num ${TJ.sgn(j.amount)}">${money(j.amount, cur)}</span><span class="mut" style="flex:1">${esc(TJ.fdt(j.time))}${j.note ? ' · ' + esc(j.note) : ''}</span><button class="btn sm danger" data-aj-del="${esc(j.id)}">Delete</button></div>`).join('')}</div>` : '';
     }
-    function hint() { const d = diffOf(); g('aj-diff').textContent = d == null ? 'Enter a number, zero or more.' : d === 0 ? 'No difference.' : 'Correction: ' + money(d, cur); }
-    drawHist(); hint();
-    m.el.addEventListener('input', e => { if (e.target.id === 'aj-bal') hint(); m.dirty = true; });
+    function hint() {
+      const d = amount();
+      g('aj-diff').textContent = d == null ? (type === 'fix' ? 'Enter a number, zero or more.' : 'Enter an amount above zero.') : d === 0 ? 'No difference.' : 'Balance change: ' + money(d, cur) + ' · new balance ' + money(calc + d, cur, false);
+    }
+    setType(type); drawHist();
+    m.el.addEventListener('input', e => { if (e.target.id === 'aj-val') hint(); m.dirty = true; });
     onEnter(m, '#aj-save');
     m.el.addEventListener('click', async e => {
+      const tb = e.target.closest('#aj-type [data-t]');
+      if (tb) { if (tb.dataset.t !== type) setType(tb.dataset.t); return; }
       const b = e.target.closest('[data-aj-del]');
       if (!b) return;
       const removed = await TJ.del([b.dataset.ajDel]);
-      toast('Correction deleted', () => TJ.restore(removed));
+      toast('Entry deleted', () => TJ.restore(removed));
       m.close();
     });
     g('aj-save').addEventListener('click', async () => {
-      const d = diffOf();
-      if (d == null) { showErr(m, ['Enter the real balance, zero or more.']); return; }
+      const d = amount();
+      if (d == null) { showErr(m, [type === 'fix' ? 'Enter the real balance, zero or more.' : 'Enter an amount above zero.']); return; }
       if (d === 0) { showErr(m, ['The balance already matches the journal.']); return; }
-      if (await saveIn(m, { kind: 'adjust', id: TJ.uid8('j_'), accountId: a.id, amount: d, time: Date.now(), note: g('aj-note').value.trim().slice(0, 200) })) toast('Balance corrected: ' + money(d, cur));
+      if (await saveIn(m, { kind: 'adjust', id: TJ.uid8('j_'), accountId: a.id, type, amount: d, time: Date.now(), note: g('aj-note').value.trim().slice(0, 200) })) toast(ADJ_LABEL[type] + ' saved: ' + money(d, cur));
     });
   };
   A['new-account'] = () => TJ.accountForm();
